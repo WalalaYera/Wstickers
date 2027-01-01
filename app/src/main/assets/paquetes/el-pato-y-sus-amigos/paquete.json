@@ -1,0 +1,176 @@
+{
+ "nombre": "El pato y sus amigos",
+ "animado": true,
+ "sonido": false,
+ "icono": "icono.png",
+ "stickers": [
+  {
+   "archivo": "pato-hola-2.webp",
+   "nombre": "Saluda",
+   "emojis": [
+    "👋",
+    "🦆"
+   ]
+  },
+  {
+   "archivo": "pato-cuac.webp",
+   "nombre": "Cuac",
+   "emojis": [
+    "🦆",
+    "📢"
+   ]
+  },
+  {
+   "archivo": "pato-jaja.webp",
+   "nombre": "Se muere de risa",
+   "emojis": [
+    "😂",
+    "🤣"
+   ]
+  },
+  {
+   "archivo": "pato-llora-2.webp",
+   "nombre": "Llora de pena",
+   "emojis": [
+    "😢",
+    "💔"
+   ]
+  },
+  {
+   "archivo": "pato-enojo.webp",
+   "nombre": "Se enoja",
+   "emojis": [
+    "😡",
+    "🤬"
+   ]
+  },
+  {
+   "archivo": "pato-amor.webp",
+   "nombre": "Se enamora",
+   "emojis": [
+    "😍",
+    "❤️"
+   ]
+  },
+  {
+   "archivo": "pato-fiesta.webp",
+   "nombre": "Baila con lentes",
+   "emojis": [
+    "🕺",
+    "😎"
+   ]
+  },
+  {
+   "archivo": "pato-duerme.webp",
+   "nombre": "Duerme",
+   "emojis": [
+    "😴",
+    "🌙"
+   ]
+  },
+  {
+   "archivo": "pato-cafe.webp",
+   "nombre": "Toma café",
+   "emojis": [
+    "☕",
+    "🌞"
+   ]
+  },
+  {
+   "archivo": "pato-que.webp",
+   "nombre": "Se le caen los lentes",
+   "emojis": [
+    "😳",
+    "❓"
+   ]
+  },
+  {
+   "archivo": "pato-dale-2.webp",
+   "nombre": "Dice que sí",
+   "emojis": [
+    "👍",
+    "😄"
+   ]
+  },
+  {
+   "archivo": "pato-mmm.webp",
+   "nombre": "Sospecha",
+   "emojis": [
+    "🤨",
+    "👀"
+   ]
+  },
+  {
+   "archivo": "gato-opera.webp",
+   "nombre": "El gato canta ópera",
+   "emojis": [
+    "🎤",
+    "🐱"
+   ]
+  },
+  {
+   "archivo": "gato-no.webp",
+   "nombre": "El gato dice que no",
+   "emojis": [
+    "🙅",
+    "😾"
+   ]
+  },
+  {
+   "archivo": "rana-grito.webp",
+   "nombre": "La rana grita",
+   "emojis": [
+    "😱",
+    "🐸"
+   ]
+  },
+  {
+   "archivo": "rana-nam.webp",
+   "nombre": "La rana caza una mosca",
+   "emojis": [
+    "😋",
+    "🪰"
+   ]
+  },
+  {
+   "archivo": "gusano-chisme.webp",
+   "nombre": "El gusano quiere el chisme",
+   "emojis": [
+    "👀",
+    "🍿"
+   ]
+  },
+  {
+   "archivo": "gusano-baile.webp",
+   "nombre": "El gusano baila",
+   "emojis": [
+    "🎶",
+    "🪱"
+   ]
+  },
+  {
+   "archivo": "capi-tranqui.webp",
+   "nombre": "El capibara en las termas",
+   "emojis": [
+    "😌",
+    "🍊"
+   ]
+  },
+  {
+   "archivo": "paloma-pan.webp",
+   "nombre": "La paloma pide pan",
+   "emojis": [
+    "🥺",
+    "🥖"
+   ]
+  },
+  {
+   "archivo": "paloma-voy.webp",
+   "nombre": "La paloma se va ofendida",
+   "emojis": [
+    "🙄",
+    "🚶"
+   ]
+  }
+ ]
+}

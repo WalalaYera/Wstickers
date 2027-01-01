@@ -1,0 +1,44 @@
+{
+ "nombre": "Prueba con sonido",
+ "animado": true,
+ "sonido": true,
+ "icono": "icono.png",
+ "stickers": [
+  {
+   "archivo": "bocina.webp",
+   "nombre": "Bocina",
+   "emojis": [
+    "📢",
+    "😤"
+   ],
+   "sonido": "bocina.opus"
+  },
+  {
+   "archivo": "gong.webp",
+   "nombre": "Gong",
+   "emojis": [
+    "🛎️",
+    "😵"
+   ],
+   "sonido": "gong.opus"
+  },
+  {
+   "archivo": "timbre.webp",
+   "nombre": "Timbre",
+   "emojis": [
+    "🔔",
+    "🙋"
+   ],
+   "sonido": "timbre.opus"
+  },
+  {
+   "archivo": "trombon.webp",
+   "nombre": "Trombón triste",
+   "emojis": [
+    "🎺",
+    "😞"
+   ],
+   "sonido": "trombon.opus"
+  }
+ ]
+}

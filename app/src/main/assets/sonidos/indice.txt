@@ -1,0 +1,12 @@
+bocina|Bocina|2|1300
+aplausos|Aplausos|2|2400
+grillos|Grillos|3|2200
+redoble|Redoble|2|2500
+boing|Boing|2|1000
+timbre|Timbre|1|1700
+trombon|Trombón triste|2|2600
+explosion|Explosión|1|2000
+laser|Láser|1|500
+vidrio|Vidrio roto|1|1100
+gong|Gong|1|2900
+cuac|Pato|3|420

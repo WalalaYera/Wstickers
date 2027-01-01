@@ -1,0 +1,10 @@
+Wstickers usa AndroidX y Kotlin (Apache-2.0). Tipografías Archivo, Barlow, Handjet y Lilita One (SIL OFL 1.1).
+El recorte de siluetas usa ML Kit de Google (ML Kit Terms of Service).
+El archivo de sonido se arma con OggOpus.kt, de Kris Garg (licencia MIT).
+La forma de entregar los paquetes sigue el ejemplo oficial WhatsApp/stickers (licencia BSD).
+Wstickers no pertenece a WhatsApp ni a Meta.
+
+Wstickers se reparte bajo la licencia GPL-3.0 o posterior, porque trae los videos de YouTube con NewPipeExtractor v0.27.2, que tiene esa licencia. Quien reciba la app puede pedirle el código a quien se la pasó. El texto completo está al final.
+
+También usa nanojson, jsoup (MIT), Rhino (MPL-2.0) y Protocol Buffers (BSD).
+Wstickers no pertenece a YouTube, TikTok ni Instagram.

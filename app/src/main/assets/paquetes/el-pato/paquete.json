@@ -1,0 +1,104 @@
+{
+ "nombre": "El pato",
+ "animado": true,
+ "sonido": false,
+ "icono": "icono.png",
+ "stickers": [
+  {
+   "archivo": "mq-hola.webp",
+   "nombre": "Saluda",
+   "emojis": [
+    "👋",
+    "🦆"
+   ]
+  },
+  {
+   "archivo": "mq-cuac.webp",
+   "nombre": "Cuac",
+   "emojis": [
+    "🦆",
+    "📢"
+   ]
+  },
+  {
+   "archivo": "mq-jaja.webp",
+   "nombre": "Se muere de risa",
+   "emojis": [
+    "😂",
+    "🤣"
+   ]
+  },
+  {
+   "archivo": "mq-llora.webp",
+   "nombre": "Llora de pena",
+   "emojis": [
+    "😢",
+    "💔"
+   ]
+  },
+  {
+   "archivo": "mq-enojo.webp",
+   "nombre": "Se enoja",
+   "emojis": [
+    "😡",
+    "🤬"
+   ]
+  },
+  {
+   "archivo": "mq-amor.webp",
+   "nombre": "Se enamora",
+   "emojis": [
+    "😍",
+    "❤️"
+   ]
+  },
+  {
+   "archivo": "mq-fiesta.webp",
+   "nombre": "Baila",
+   "emojis": [
+    "🕺",
+    "😎"
+   ]
+  },
+  {
+   "archivo": "mq-duerme.webp",
+   "nombre": "Duerme",
+   "emojis": [
+    "😴",
+    "🌙"
+   ]
+  },
+  {
+   "archivo": "mq-cafe.webp",
+   "nombre": "Toma café",
+   "emojis": [
+    "☕",
+    "🌞"
+   ]
+  },
+  {
+   "archivo": "mq-que.webp",
+   "nombre": "Se sorprende",
+   "emojis": [
+    "😳",
+    "❗"
+   ]
+  },
+  {
+   "archivo": "mq-dale.webp",
+   "nombre": "Dice que sí",
+   "emojis": [
+    "👍",
+    "😎"
+   ]
+  },
+  {
+   "archivo": "mq-mmm.webp",
+   "nombre": "Sospecha",
+   "emojis": [
+    "🤨",
+    "👀"
+   ]
+  }
+ ]
+}
