@@ -22,42 +22,22 @@ fun abrirRuta(context: Context, ruta: String): AssetFileDescriptor {
 
 fun leerRuta(context: Context, ruta: String): ByteArray = abrirRuta(context, ruta).use { a -> a.createInputStream().use { it.readBytes() } }
 
-/** El mismo sticker otra vez, con otro nombre y otros bytes, para que WhatsApp no lo tome por repetido. */
-class Copia(private val de: Sticker, private val numero: Int) :
-    Sticker("copia-$numero-${de.archivo}", de.nombre, de.emojis, de.sonido?.let { "copia-$numero-$it" }, "") {
-    override val ruta get() = de.ruta
-    override val rutaSonido get() = de.rutaSonido
-
+/** Un lugar vacío, para el WhatsApp que no acepta paquetes de menos de 3. */
+class Vacio(private val numero: Int, private val animado: Boolean) :
+    Sticker("vacio-$numero-${if (animado) "a" else "f"}.webp", "Vacío", listOf("⬜"), null, "") {
     override fun abrir(context: Context): AssetFileDescriptor {
-        val f = File(File(context.filesDir, "copias").apply { mkdirs() }, archivo)
-        synchronized(Copia) {
-            // El original no cambia nunca bajo el mismo nombre; los del APK sí pueden, al actualizar la app.
-            val bytes = leerRuta(context, ruta)
-            if (!f.exists() || (!ruta.startsWith("/") && f.length() != bytes.size.toLong())) {
+        val f = File(File(context.filesDir, "vacios").apply { mkdirs() }, archivo)
+        synchronized(Vacio) {
+            if (!f.exists()) {
                 // Se escribe aparte y se renombra: WhatsApp nunca encuentra un archivo a medias.
-                val aparte = File(f.path + ".tmp").apply { writeBytes(Webp.variar(bytes, numero)) }
+                val aparte = File(f.path + ".tmp").apply { writeBytes(Webp.vacio(numero, animado)) }
                 check(aparte.renameTo(f)) { "No se pudo escribir $archivo" }
             }
         }
-        return AssetFileDescriptor(ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY), 0, f.length())
+        return abrirRuta(context, f.path)
     }
 
-    companion object {
-        /** El último cuadro dura [ms] milisegundos más. La imagen no se toca. */
-        fun alargar(webp: ByteArray, ms: Int): ByteArray {
-            fun n(i: Int, k: Int) = (0 until k).fold(0) { t, j -> t or ((webp[i + j].toInt() and 0xFF) shl (8 * j)) }
-            var i = 12
-            var ultimo = -1
-            while (i + 8 <= webp.size) {
-                if (String(webp, i, 4, Charsets.US_ASCII) == "ANMF") ultimo = i + 20
-                val largo = n(i + 4, 4)
-                i += 8 + largo + largo % 2
-            }
-            require(ultimo > 0) { "No es un WebP animado" }
-            val dura = n(ultimo, 3) + ms
-            return webp.copyOf().also { for (k in 0..2) it[ultimo + k] = (dura shr (8 * k)).toByte() }
-        }
-    }
+    private companion object
 }
 
 class Paquete(
@@ -70,10 +50,15 @@ class Paquete(
     val conSonido get() = stickers.any { it.sonido != null }
     val vuelta get() = version.toIntOrNull() ?: 1
 
-    /** Como lo recibe WhatsApp, que pide 3 o más: mientras haya menos, se repite el primero. */
-    fun completo() = Paquete(
-        id, nombre, rutaIcono, animado, version,
-        stickers + List((MisStickers.MINIMO - stickers.size).coerceAtLeast(0)) { Copia(stickers[0], it + 1) }, autor, propio,
+    val corto get() = stickers.size in 1 until MisStickers.MINIMO
+
+    /**
+     * Como lo recibe WhatsApp. Su guía pide 3 o más, pero el mínimo lo decide su servidor: uno de menos va tal cual y,
+     * solo si lo rechaza, se completa con vacíos ([rellenar]). La versión cambia para que WhatsApp vuelva a leerlo.
+     */
+    fun paraWhatsApp(rellenar: Boolean) = if (!corto) this else Paquete(
+        id, nombre, rutaIcono, animado, version + if (rellenar) "-vacios" else "-solo",
+        if (rellenar) stickers + List(MisStickers.MINIMO - stickers.size) { Vacio(it + 1, animado) } else stickers, autor, propio,
     )
 
     /** Abre [archivo], o null si no es del paquete: lo que no está en la lista no se entrega a nadie. */
@@ -92,8 +77,12 @@ object Paquetes {
 
     fun incluidos(context: Context): List<Paquete> = leidos ?: INCLUIDOS.map { (id, version) -> leer(context, id, version) }.also { leidos = it }
 
-    /** Todo lo que WhatsApp puede pedir. */
-    fun ofrecidos(context: Context) = listOfNotNull(MisStickers(context).paraWhatsApp()) + MisPaquetes(context).paraWhatsApp() + incluidos(context)
+    /** Todo lo que puede pedir el WhatsApp [quien]. */
+    fun ofrecidos(context: Context, quien: String? = null): List<Paquete> {
+        val mis = MisStickers(context)
+        val rellenar = quien != null && mis.rellena(quien)
+        return (listOfNotNull(mis.paquete()) + MisPaquetes(context).todos().filter { it.stickers.isNotEmpty() }).map { it.paraWhatsApp(rellenar) } + incluidos(context)
+    }
 
     private fun leer(context: Context, id: String, version: String): Paquete {
         val o = JSONObject(context.assets.open("paquetes/$id/paquete.json").use { it.readBytes().decodeToString() })

@@ -3,8 +3,7 @@ package com.wstickers.app
 import android.content.Context
 
 /**
- * El paquete que se arma eligiendo stickers de a uno. WhatsApp solo recibe paquetes, y de 3 o más: mientras haya
- * menos, se repiten los elegidos, y las copias desaparecen solas al elegir otros.
+ * El paquete que se arma eligiendo stickers de a uno. WhatsApp solo recibe paquetes, no stickers sueltos.
  */
 class MisStickers(private val context: Context) {
     private val prefs = context.getSharedPreferences("mis-stickers", Context.MODE_PRIVATE)
@@ -27,10 +26,8 @@ class MisStickers(private val context: Context) {
 
     private fun guardar(lista: List<Sticker>) = prefs.edit().putString("elegidos", lista.joinToString("|") { it.archivo }).apply()
 
-    /** Como se ve en la app, sin copias. Null si no hay ninguno. */
+    /** Null si no hay ninguno. */
     fun paquete(): Paquete? = armar(elegidos())
-
-    fun paraWhatsApp(): Paquete? = paquete()?.completo()
 
     private fun armar(lista: List<Sticker>) = if (lista.isEmpty()) null else Paquete(
         id(), "Mis stickers", "paquetes/relleno/icono.png", true, version(), lista,
@@ -40,8 +37,17 @@ class MisStickers(private val context: Context) {
     private fun version() = "3-" + Integer.toHexString(prefs.getString("elegidos", null).orEmpty().hashCode())
 
     /** WhatsApp no dice qué versión tiene: se recuerda la última que aceptó cada uno. */
-    fun anotarEnviado(whatsapp: String, p: Paquete) = prefs.edit().putString(clave(whatsapp, p), p.version).apply()
+    fun anotarEnviado(whatsapp: String, p: Paquete) = prefs.edit().putString(clave(whatsapp, p), enviada(whatsapp, p)).apply()
     private fun clave(whatsapp: String, p: Paquete) = if (es(p.id)) "enviado-$whatsapp" else "enviado-$whatsapp-${p.id}"
+
+    private fun enviada(whatsapp: String, p: Paquete) = p.paraWhatsApp(rellena(whatsapp)).version
+
+    /** Si ese WhatsApp rechazó un paquete de menos de 3. Se olvida cuando cambia de versión, por si ya los acepta. */
+    fun rellena(whatsapp: String) = prefs.contains("rellena-$whatsapp")
+    fun rellenar(w: WhatsApp) = prefs.edit().putString("rellena-${w.paquete}", w.version).commit()
+    fun revisarRelleno(w: WhatsApp) {
+        if (rellena(w.paquete) && prefs.getString("rellena-${w.paquete}", null) != w.version) prefs.edit().remove("rellena-${w.paquete}").commit()
+    }
 
     private fun id() = prefs.getInt("vuelta", 1).let { if (it == 1) ID else "$ID-$it" }
 
@@ -53,7 +59,7 @@ class MisStickers(private val context: Context) {
         get() = prefs.getString("pedido", null)?.split('|')?.let { it[0] to it[1] }
         set(v) = prefs.edit().putString("pedido", v?.let { "${it.first}|${it.second}" }).apply()
 
-    fun alDia(whatsapp: String, p: Paquete) = prefs.getString(clave(whatsapp, p), null) == p.version
+    fun alDia(whatsapp: String, p: Paquete) = prefs.getString(clave(whatsapp, p), null) == enviada(whatsapp, p)
 
     companion object {
         const val ID = "mis-stickers"

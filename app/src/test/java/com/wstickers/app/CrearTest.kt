@@ -72,7 +72,7 @@ class CrearTest {
         esperar { a.creando == null && a.propios.size == 1 }
         foto("propio")
         val p = Paquetes.ofrecidos(a).first { it.propio }
-        assertEquals(3, p.stickers.size)
+        assertEquals("va solo, sin copias", 1, p.stickers.size)
         assertTrue(p.animado && p.stickers.all { s -> Webp.datos(s.abrir(a).use { it.createInputStream().readBytes() })!!.ms > 0 })
         // El diálogo con campos de texto nunca queda quieto en Robolectric: se mira en el emulador.
         regla.onNodeWithContentDescription("¡BUENOS DÍAS GRUPO!").performClick(); foto("sticker-propio")

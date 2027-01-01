@@ -16,7 +16,7 @@ import android.net.Uri
 class ProveedorStickers : ContentProvider() {
     override fun onCreate() = true
 
-    private fun paquetes() = Paquetes.ofrecidos(context!!)
+    private fun paquetes() = Paquetes.ofrecidos(context!!, callingPackage)
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, orden: String?): Cursor {
         val p = uri.pathSegments

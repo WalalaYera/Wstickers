@@ -224,8 +224,8 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
         BotonTexto("Cancelar") { marcados = null }
         return
     }
-    if (mio && p.stickers.size < MisStickers.MINIMO) Texto(
-        "WhatsApp pide 3 por paquete: mientras tengas menos, verás uno repetido.", size = 15.sp, lineas = 4, alto = 1.25f,
+    if (mio && a.conRelleno(p)) Texto(
+        "Tu WhatsApp pide 3 por paquete: mientras tengas menos, verás espacios vacíos al lado.", size = 15.sp, lineas = 4, alto = 1.25f,
     )
     if (a.whatsapps.isEmpty()) Lcd("No encuentro WhatsApp en este teléfono")
     // Un WhatsApp sin sonidos agrega el paquete igual, pero mudo: hay que decirlo antes, o parece que la app falla.
@@ -248,7 +248,7 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
 private fun ColumnScope.AccionesPropias(a: MainActivity, p: Paquete, volver: () -> Unit) {
     val c = LocalColores.current
     if (a.whatsapps.isEmpty()) Lcd("No encuentro WhatsApp en este teléfono")
-    if (p.stickers.size in 1 until MisStickers.MINIMO) Texto("WhatsApp pide 3 por paquete: mientras tengas menos, verás uno repetido.", size = 15.sp, lineas = 4, alto = 1.25f)
+    if (a.conRelleno(p)) Texto("Tu WhatsApp pide 3 por paquete: mientras tengas menos, verás espacios vacíos al lado.", size = 15.sp, lineas = 4, alto = 1.25f)
     if (p.conSonido) for (w in a.whatsapps.filter { !it.leeSonidos }) {
         if (w.paquete == WhatsApp.BUSINESS) Texto("WhatsApp Business todavía no acepta sonidos: ahí van mudos.", size = 15.sp, lineas = 3, alto = 1.25f)
         else Nota("Tienes ${w.nombre} ${w.version}. Para que suenen necesita la $VERSION_CON_SONIDO o una más nueva.", "Actualizar") { a.tienda(w.paquete) }

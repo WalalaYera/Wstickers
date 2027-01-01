@@ -50,7 +50,7 @@ class AppTest {
 
     /** Recorre los paquetes como lo hace WhatsApp y aplica las reglas de StickerPackValidator, su ejemplo oficial. */
     @Test fun `whatsapp puede leer todo lo que se le ofrece`() {
-        MisStickers(a).agregar(listOf(sticker("gong.webp"))) // uno solo: se completa con dos copias
+        MisStickers(a).agregar(listOf(sticker("gong.webp"))) // uno solo: va tal cual
         val r = a.contentResolver
         fun bytes(p: String, f: String) = r.openAssetFileDescriptor(Uri.parse("$raiz/stickers_asset/$p/$f"), "r")!!.use { it.createInputStream().readBytes() }
         val vistos = mutableMapOf<String, Pair<Int, Int>>()
@@ -67,7 +67,7 @@ class AppTest {
                 assertTrue(icono.size <= 50 * 1024 && dibujo.width == 96 && dibujo.height == 96)
                 r.query(Uri.parse("$raiz/stickers/$id"), null, null, null, null)!!.use { s ->
                     var sonidos = 0
-                    assertTrue(s.count in 3..30)
+                    assertTrue(s.count in (if (id == MisStickers.ID) 1 else 3)..30)
                     while (s.moveToNext()) {
                         fun de(c: String) = s.getString(s.getColumnIndexOrThrow(c))
                         val f = de("sticker_file_name")
@@ -80,7 +80,7 @@ class AppTest {
                 }
             }
         }
-        assertEquals(mapOf("mis-stickers" to (3 to 3), "el-pato" to (12 to 0), "el-pato-y-sus-amigos" to (21 to 0), "prueba-con-sonido" to (4 to 4)), vistos)
+        assertEquals(mapOf("mis-stickers" to (1 to 1), "el-pato" to (12 to 0), "el-pato-y-sus-amigos" to (21 to 0), "prueba-con-sonido" to (4 to 4)), vistos)
     }
 
     private fun ByteArray.n(i: Int, cuantos: Int) = (0 until cuantos).fold(0) { t, k -> t or ((this[i + k].toInt() and 0xFF) shl (8 * k)) }
@@ -148,7 +148,7 @@ class AppTest {
         regla.onNodeWithContentDescription("Gong").performClick(); foto("sticker")
         regla.onNodeWithText("Poner solo este en WhatsApp").performClick()
         assertEquals(MisStickers.ID, pedido().getStringExtra("sticker_pack_id"))
-        assertEquals(listOf("gong.webp", "copia-1-gong.webp", "copia-2-gong.webp"), enWhatsApp())
+        assertEquals(listOf("gong.webp"), enWhatsApp())
         val v1 = a.mios!!.version
         regla.onNodeWithContentDescription("Volver").performClick()
         regla.onNodeWithText("El pato").performClick()
@@ -164,7 +164,7 @@ class AppTest {
         regla.onNodeWithText("Quitar stickers").performClick()
         regla.onNodeWithContentDescription("Cuac").performClick()
         regla.onNodeWithText("Quitar este").performClick()
-        assertEquals(listOf("mq-hola.webp", "gong.webp", "copia-1-mq-hola.webp"), enWhatsApp())
+        assertEquals(listOf("mq-hola.webp", "gong.webp"), enWhatsApp())
         foto("mios")
     }
 
@@ -181,15 +181,45 @@ class AppTest {
         assertEquals(0, sonidos(WhatsApp.BUSINESS))
     }
 
-    @Test fun `las copias se ven igual pero son archivos distintos`() {
-        MisStickers(a).agregar(listOf(sticker("mq-hola.webp")))
-        val p = Paquetes.ofrecidos(a).first()
-        val b = p.stickers.map { s -> p.abrir(a, s.archivo)!!.use { it.createInputStream().readBytes() } }
-        for (k in 1..2) {
-            assertEquals(b[0].size, b[k].size)
-            assertEquals("solo cambia la duración del último cuadro", 1, b[0].indices.count { b[0][it] != b[k][it] })
-        }
+    private fun bytesDe(p: Paquete) = p.stickers.map { s -> p.abrir(a, s.archivo)!!.use { it.createInputStream().readBytes() } }
+
+    @Test fun `si WhatsApp rechaza uno solo, lo completa con vacios sin preguntar`() {
+        conWhatsApp("2.26.49.3")
+        regla.runOnUiThread { a.ponerSueltos(listOf(sticker("mq-hola.webp"))) }
+        val solo = Paquetes.ofrecidos(a, WhatsApp.NORMAL).first()
+        assertEquals(1, solo.stickers.size)
+        responder(android.app.Activity.RESULT_CANCELED, android.content.Intent().putExtra("validation_error", "pocos stickers"))
+        assertEquals(MisStickers.ID, pedido().getStringExtra("sticker_pack_id"))
+        assertNull(a.aviso)
+        val p = Paquetes.ofrecidos(a, WhatsApp.NORMAL).first()
+        assertEquals(listOf("mq-hola.webp", "vacio-1-a.webp", "vacio-2-a.webp"), p.stickers.map { it.archivo })
+        assertTrue(solo.version != p.version)
+        val b = bytesDe(p)
+        b.forEachIndexed { i, x -> webpAnimado("$i", x) }
         assertTrue(!b[1].contentEquals(b[2]))
+        // Otro WhatsApp no se ve afectado, y el mismo vuelve a probar con uno cuando se actualiza.
+        assertEquals(1, Paquetes.ofrecidos(a, WhatsApp.BUSINESS).first().stickers.size)
+        conWhatsApp("2.26.50.1")
+        assertEquals(1, Paquetes.ofrecidos(a, WhatsApp.NORMAL).first().stickers.size)
+    }
+
+    @Test fun `los vacios fijos cumplen y no se ven`() {
+        val b = (1..2).map { Webp.vacio(it, false) }
+        assertTrue(!b[0].contentEquals(b[1]))
+        for (x in b) {
+            val d = Webp.datos(x)!!
+            assertTrue(d.ancho == LADO && d.alto == LADO && d.ms == 0 && x.size <= MAXIMO_FIJO)
+            val m = BitmapFactory.decodeByteArray(x, 0, x.size)
+            assertEquals(0, android.graphics.Color.alpha(m.getPixel(256, 256)))
+        }
+    }
+
+    @Test fun `si cancela uno solo, no insiste`() {
+        conWhatsApp("2.26.49.3")
+        regla.runOnUiThread { a.ponerSueltos(listOf(sticker("mq-hola.webp"))) }
+        responder(android.app.Activity.RESULT_CANCELED, android.content.Intent().putExtra("user_cancelled", true))
+        regla.onNodeWithText("Completar con espacios vacíos").assertExists()
+        assertEquals(1, Paquetes.ofrecidos(a, WhatsApp.NORMAL).first().stickers.size)
     }
 
     private fun responder(codigo: Int, datos: android.content.Intent?) {
@@ -202,12 +232,12 @@ class AppTest {
 
     @Test fun `si WhatsApp no lo pone, lo dice y el informe trae el error`() {
         conWhatsApp("2.26.49.3")
-        regla.runOnUiThread { a.ponerSueltos(listOf(sticker("mq-hola.webp"))) }
+        regla.runOnUiThread { a.ponerSueltos(listOf("mq-hola.webp", "mq-cuac.webp", "gong.webp").map(::sticker)) }
         responder(android.app.Activity.RESULT_CANCELED, android.content.Intent().putExtra("validation_error", "falla-de-prueba"))
         regla.onNodeWithText("WhatsApp no lo puso").assertExists(); foto("fallo")
         regla.onNodeWithText("Copiar informe").performClick()
         val texto = a.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString()
-        for (x in listOf("Wstickers ${BuildConfig.VERSION_NAME}", "WhatsApp 2.26.49.3", "validation_error=falla-de-prueba", "/stickers/mis-stickers: 3 filas", "Mis stickers: mq-hola.webp")) assertTrue("falta $x en $texto", x in texto)
+        for (x in listOf("Wstickers ${BuildConfig.VERSION_NAME}", "WhatsApp 2.26.49.3", "validation_error=falla-de-prueba", "/stickers/mis-stickers: 3 filas", "Mis stickers: mq-hola.webp, mq-cuac.webp, gong.webp")) assertTrue("falta $x en $texto", x in texto)
         regla.onNodeWithText("Informe copiado").assertExists()
         regla.onNodeWithText("Cerrar").performClick()
         regla.onNodeWithContentDescription("Ajustes").performClick()
@@ -236,7 +266,7 @@ class AppTest {
 
     @Test fun `probar como paquete nuevo cambia el identificador`() {
         conWhatsApp("2.26.49.3")
-        regla.runOnUiThread { a.ponerSueltos(listOf(sticker("mq-hola.webp"))) }
+        regla.runOnUiThread { a.ponerSueltos(listOf("mq-hola.webp", "mq-cuac.webp", "gong.webp").map(::sticker)) }
         responder(android.app.Activity.RESULT_CANCELED, null)
         regla.onNodeWithText("Probar como paquete nuevo").performClick()
         assertEquals("mis-stickers-2", pedido().getStringExtra("sticker_pack_id"))

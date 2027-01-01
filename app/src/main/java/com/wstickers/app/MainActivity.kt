@@ -97,7 +97,18 @@ class MainActivity : ComponentActivity() {
         Registro.anotar(this, "WhatsApp respondió ${if (r.resultCode == Activity.RESULT_OK) "OK" else "código ${r.resultCode}"}: ${Registro.describir(r.data)}")
         if (r.resultCode != Activity.RESULT_CANCELED) (listOfNotNull(mios) + propios).find { it.id == id }?.let { mis.anotarEnviado(w, it) }
         revisarWhatsApp()
-        contar(w, id, r.resultCode != Activity.RESULT_CANCELED, r.data?.getStringExtra("validation_error"))
+        val error = r.data?.getStringExtra("validation_error")
+        val p = (listOfNotNull(mios) + propios).find { it.id == id }
+        val whatsapp = whatsapps.find { it.paquete == w }
+        // Rechazó uno de menos de 3: se prueba al tiro con vacíos, sin que la persona tenga que hacer nada.
+        if (r.resultCode == Activity.RESULT_CANCELED && error != null && p != null && p.corto && whatsapp != null && !mis.rellena(w)) conVacios(whatsapp, p)
+        else contar(w, id, r.resultCode != Activity.RESULT_CANCELED, error)
+    }
+
+    private fun conVacios(w: WhatsApp, p: Paquete) {
+        Registro.anotar(this, "No aceptó ${p.stickers.size}: se completa con vacíos")
+        mis.rellenar(w)
+        ponerEn(w, p)
     }
 
     /** Dice si el paquete quedó o no en WhatsApp, según lo que contesta WhatsApp mismo. */
@@ -114,8 +125,8 @@ class MainActivity : ComponentActivity() {
             "WhatsApp no lo puso",
             (error?.let { "Esto respondió: $it\n\n" } ?: "Si cancelaste, cierra esto. Si no, ") +
                 (if (error == null) "copia" else "Copia") + " el informe y pégalo en el chat del proyecto: muestra en qué paso falló.",
-            "Copiar informe", if (MisStickers.es(id)) "Probar como paquete nuevo" else null,
-            { mis.empezarDeNuevo(); mios = mis.paquete(); mios?.let { ponerEn(whatsapp, it) } },
+            "Copiar informe", if (p.corto && !mis.rellena(w)) "Completar con espacios vacíos" else if (MisStickers.es(id)) "Probar como paquete nuevo" else null,
+            { if (p.corto && !mis.rellena(w)) conVacios(whatsapp, p) else { mis.empezarDeNuevo(); mios = mis.paquete(); mios?.let { ponerEn(whatsapp, it) } } },
         ) { copiarInforme() }
     }
 
@@ -331,12 +342,15 @@ class MainActivity : ComponentActivity() {
     fun cambiar(a: Ajustes) { ajustes = a; guardados.guardar(a) }
 
     private fun revisarWhatsApp() {
-        whatsapps = WhatsApp.instalados(this)
-        agregados = whatsapps.associate { w -> w.paquete to Paquetes.ofrecidos(this).filter { w.yaTiene(this, it) }.map { it.id }.toSet() }
+        whatsapps = WhatsApp.instalados(this).onEach(mis::revisarRelleno)
+        agregados = whatsapps.associate { w -> w.paquete to Paquetes.ofrecidos(this, w.paquete).filter { w.yaTiene(this, it) }.map { it.id }.toSet() }
     }
 
     fun tiene(w: WhatsApp, p: Paquete) =
         p.id in agregados[w.paquete].orEmpty() && ((!MisStickers.es(p.id) && !p.propio) || mis.alDia(w.paquete, p))
+
+    /** Algún WhatsApp de este teléfono pide 3 por paquete y a [p] le faltan. */
+    fun conRelleno(p: Paquete) = p.corto && whatsapps.any { mis.rellena(it.paquete) }
 
     /** Suma los elegidos a «Mis stickers» y se lo pasa a WhatsApp. */
     fun ponerSueltos(lista: List<Sticker>) {
@@ -358,7 +372,7 @@ class MainActivity : ComponentActivity() {
 
     fun ponerEn(w: WhatsApp, p: Paquete) = try {
         mis.pedido = w.paquete to p.id
-        Registro.anotar(this, "Se pide a ${w.nombre} ${w.version} poner ${p.id}, versión ${p.version}; antes lo tiene = ${w.consultar(this, p)}")
+        Registro.anotar(this, "Se pide a ${w.nombre} ${w.version} poner ${p.id}, ${p.stickers.size} stickers, versión ${p.paraWhatsApp(mis.rellena(w.paquete)).version}; antes lo tiene = ${w.consultar(this, p)}")
         agregar.launch(w.pedirAgregar(this, p))
     } catch (e: ActivityNotFoundException) {
         Registro.anotar(this, "No se pudo abrir: $e")

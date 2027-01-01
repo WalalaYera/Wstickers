@@ -120,10 +120,11 @@ object Webp {
         return armar(listOf(Cuadro(0, 0, d.ancho, d.alto, dibujo, 500), Cuadro(0, 0, d.ancho, d.alto, dibujo, 500)))
     }
 
-    /** El mismo sticker con otros bytes. En los animados el último cuadro dura [n] ms más; los fijos se comprimen distinto. */
-    fun variar(webp: ByteArray, n: Int): ByteArray {
-        if ((datos(webp) ?: throw IOException("El sticker está dañado")).ms > 0) return Copia.alargar(webp, n)
-        return fija(BitmapFactory.decodeByteArray(webp, 0, webp.size) ?: throw IOException("El sticker está dañado"), 94 - n)
+    /** Un sticker que no se ve. El [n] lo hace distinto de otro: WhatsApp podría juntar dos iguales. */
+    fun vacio(n: Int, animado: Boolean): ByteArray {
+        if (!animado) return fija(Bitmap.createBitmap(LADO, LADO, Bitmap.Config.ARGB_8888).apply { setPixel(n * 8, 0, 0x01FFFFFF) })
+        val nada = soloImagen(aWebp(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888), 90))
+        return armar(List(2) { Cuadro(n * 16, 0, 16, 16, nada, 500) })
     }
 
     /** Un WebP fijo solo con su dibujo: Android le agrega un perfil de color, y WhatsApp es delicado con lo que no espera. */

@@ -34,9 +34,6 @@ class MisPaquetes(private val context: Context) {
 
     fun buscar(id: String) = todos().find { it.id == id }
 
-    /** Para WhatsApp: con menos de 3, se repite el primero hasta completar. Vacío no se ofrece. */
-    fun paraWhatsApp(): List<Paquete> = todos().filter { it.stickers.isNotEmpty() }.map { it.completo() }
-
     fun crear(nombre: String, autor: String, animado: Boolean): String = synchronized(MisPaquetes) {
         var id = "mio-" + System.currentTimeMillis().toString(36)
         while (File(raiz, id).exists()) id += "x"

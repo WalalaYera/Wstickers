@@ -44,7 +44,7 @@ object Registro {
         if (w.isEmpty()) appendLine("WhatsApp: no se encuentra")
         for (x in w) {
             appendLine("${x.nombre} ${x.version}, acepta sonido: ${if (x.leeSonidos) "sí" else "no"}")
-            for (p in Paquetes.ofrecidos(context)) appendLine("  ${p.id} (${p.stickers.size}, versión ${p.version}): lo tiene = ${x.consultar(context, p)}")
+            for (p in Paquetes.ofrecidos(context, x.paquete)) appendLine("  ${p.id} (${p.stickers.size}, versión ${p.version}): lo tiene = ${x.consultar(context, p)}")
         }
         appendLine("Mis stickers: ${MisStickers(context).elegidos().joinToString { it.archivo }.ifEmpty { "ninguno" }}")
         appendLine("--- Lo que pasó ---")
