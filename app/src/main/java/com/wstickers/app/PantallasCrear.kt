@@ -106,7 +106,7 @@ private fun ColumnScope.Cuerpo(contenido: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp), content = contenido)
 
 @Composable
-private fun Seguir(texto: String = "Seguir", alTocar: () -> Unit) =
+fun Seguir(texto: String = "Seguir", alTocar: () -> Unit) =
     BotonColor(texto, LocalColores.current.uno, alTocar, Modifier.fillMaxWidth().padding(bottom = 6.dp))
 
 /* ---------- recortar ---------- */
@@ -284,7 +284,7 @@ private fun ColumnScope.Encuadrar(c: Creacion) {
                         c.encuadrar(e.copy(zoom = e.zoom * crece, dx = px + (e.dx - px) * crece + corre.x / size.width, dy = py + (e.dy - py) * crece + corre.y / size.height))
                     }
                 }.semantics { contentDescription = "Vista previa" },
-        ) { VistaPrevia(c, false) }
+        ) { VistaPrevia(c) }
         Opciones(listOf("Sin fondo", "Con fondo"), if (c.silueta) 0 else 1, Modifier.padding(bottom = 4.dp)) { c.conSilueta(it == 0) }
         if (c.silueta) {
             Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
@@ -310,14 +310,13 @@ private fun ColumnScope.Encuadrar(c: Creacion) {
 
 /** El sticker como va quedando, hecho con lo mismo que arma el definitivo. */
 @Composable
-private fun VistaPrevia(c: Creacion, conTexto: Boolean) {
+fun VistaPrevia(c: Creacion) {
     val context = LocalContext.current
     val b = c.aLaVista ?: return
     val e = c.encuadre
-    val f = if (conTexto) c.frase else Frase()
     val s = c.silueta
     var imagen by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(b, e, f, s) { imagen = withContext(Dispatchers.Default) { Compositor(context, e, f, s).componer(b, c.ancho, c.alto).asImageBitmap() } }
+    LaunchedEffect(b, e, s) { imagen = withContext(Dispatchers.Default) { Compositor(context, e, emptyList(), s).componer(b, c.ancho, c.alto).asImageBitmap() } }
     Canvas(Modifier.fillMaxSize().padding(10.dp)) { imagen?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) } }
 }
 
@@ -448,31 +447,6 @@ fun ColumnScope.ElegirSonido(a: MainActivity, c: Creacion) {
         if (fila.size == 1) Spacer(Modifier.weight(1f))
     }
     BotonTexto("Cerrar") { a.elegirSonido = false }
-}
-
-/* ---------- texto ---------- */
-
-@Composable
-private fun ColumnScope.PonerTexto(c: Creacion) {
-    val col = LocalColores.current
-    val foco = LocalFocusManager.current
-    val f = c.frase
-    Cuerpo {
-        Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f).hueco(col.pozo.c, col.borde.c, FormaTarjeta).semantics { contentDescription = "Vista previa" }) { VistaPrevia(c, true) }
-        Campo(f.texto, { c.frase = f.copy(texto = it.take(40)) }, "Texto del sticker", ejemplo = "Sin texto") { foco.clearFocus() }
-        if (f.texto.isNotBlank()) {
-            Opciones(listOf("Arriba", "Abajo"), if (f.arriba) 0 else 1, Modifier.padding(bottom = 4.dp)) { c.frase = f.copy(arriba = it == 0) }
-            Opciones(Letra.entries.map { it.nombre }, f.letra.ordinal, Modifier.padding(bottom = 4.dp)) { c.frase = f.copy(letra = Letra.entries[it]) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((i, x) in COLORES_DE_FRASE.withIndex()) Box(
-                    Modifier.weight(1f).height(44.dp).clip(Forma).background(Color(x)).border(if (x == f.color) 4.dp else 1.dp, if (x == f.color) col.uno.cara.c else col.borde.c, Forma)
-                        .clickable(role = Role.RadioButton) { c.frase = f.copy(color = x) }
-                        .semantics { contentDescription = listOf("Blanco", "Amarillo", "Coral", "Verde", "Celeste", "Morado")[i]; selected = x == f.color },
-                )
-            }
-        } else Texto("Escribe una frase corta, o sigue sin texto.", size = 16.sp, lineas = 2)
-    }
-    Seguir { foco.clearFocus(); c.seguir() }
 }
 
 /* ---------- revisar y guardar ---------- */

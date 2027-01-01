@@ -30,3 +30,4 @@ La llave de firma no está en el código: su ruta va en `WSTICKERS_LLAVE` y su c
 - `Actualizador.kt`: busca la última versión en la rama `descargas`.
 - `herramientas/`: dibuja y arma el paquete con sonido. Los sonidos son los de Womitas.
 - `Paleta.kt`, `Piezas.kt` y las letras vienen de Womitas.
+- Las demás letras para el texto de los stickers vienen de Google Fonts; sus licencias están en `app/src/main/assets/licencias/`.

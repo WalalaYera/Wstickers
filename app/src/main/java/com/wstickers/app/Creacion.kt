@@ -107,7 +107,32 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         private set
     private var trazos by mutableStateOf(emptyList<Trazo>())
     val hayTrazos get() = trazos.isNotEmpty()
-    var frase by mutableStateOf(Frase())
+    /** Los textos, del que está más atrás al que está más adelante. Siempre hay al menos uno, aunque esté vacío. */
+    var frases by mutableStateOf(listOf(Frase()))
+        private set
+    private var cual by mutableStateOf(0)
+    var frase: Frase
+        get() = frases[cual]
+        set(f) { frases = frases.toMutableList().also { it[cual] = f.dentro() } }
+
+    /** Pasa a editar otro. Los que quedaron vacíos se van. */
+    fun elegirFrase(f: Frase) { frases = frases.filter { it === f || it.texto.isNotBlank() }; cual = frases.indexOfFirst { it === f }.coerceAtLeast(0) }
+    val cabeOtraFrase get() = frases.size < 5 && frase.texto.isNotBlank()
+
+    /** Un texto más, con el mismo aspecto del que se estaba editando y en un lugar desocupado. */
+    fun otraFrase() {
+        if (!cabeOtraFrase) return
+        val lugar = listOf(Lugar.ABAJO, Lugar.ARRIBA, Lugar.CENTRO).firstOrNull { l -> frases.none { it.lugar == l } } ?: Lugar.CENTRO
+        val nueva = frase.copy(texto = "", lugar = lugar, talla = 1f, giro = 0f)
+        frases = frases + nueva
+        cual = frases.lastIndex
+    }
+
+    fun quitarFrase() {
+        val quedan = frases - frase
+        frases = quedan.ifEmpty { listOf(frase.copy(texto = "")) }
+        cual = frases.lastIndex
+    }
 
     /* ---------- sonido ---------- */
     var deDonde by mutableStateOf(DeDonde.NADA)
@@ -370,13 +395,13 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
     /** Deja hechos el WebP y el sonido. Lo que no cambió desde la última vez no se vuelve a calcular. */
     private fun terminar() {
         val p = plan()
-        val clave = listOf(if (esFoto) 0L to 0L else trozo.inicio to trozo.fin, encuadre, silueta, trazos, frase, reparto, p)
+        val clave = listOf(if (esFoto) 0L to 0L else trozo.inicio to trozo.fin, encuadre, silueta, trazos, frases, reparto, p)
         if (clave == hechoCon && listo != null) return
         listo = null
         trabajar("Armando el sticker") {
             val webp = if (esFoto) {
                 val b = aLaVista ?: throw IOException("Falta la foto")
-                withContext(Dispatchers.Default) { Webp.fija(Compositor(context, encuadre, frase, silueta).componer(b, ancho, alto)) }
+                withContext(Dispatchers.Default) { Webp.fija(Compositor(context, encuadre, frases, silueta).componer(b, ancho, alto)) }
             } else {
                 val r = filmar(clave.take(5))
                 val yo = vuelta
@@ -410,7 +435,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         // Solo los que caben enteros: con uno de más, un trozo de 10 s se pasaría de lo que acepta WhatsApp.
         val tiempos = List(maxOf(2, (trozo.ms / paso).toInt())) { trozo.inicio + it * paso }
         val r = Rollo(File(carpeta, "cuadros"), paso)
-        val c = Compositor(context, encuadre, frase, silueta)
+        val c = Compositor(context, encuadre, frases, silueta)
         val (w, h) = tamanoDeLectura(encuadre.zoom)
         val nombre = if (silueta) "Quitando el fondo, cuadro por cuadro" else "Leyendo el video"
         val yo = vuelta

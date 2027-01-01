@@ -167,7 +167,7 @@ class CrearTest {
         val e = Encuadre(zoom = 1f, dx = 5f, dy = 5f).dentro(1000, 500, false)
         assertEquals(.5f, e.dx, .001f); assertEquals(0f, e.dy, .001f)
         val b = Bitmap.createBitmap(400, 800, Bitmap.Config.ARGB_8888); Canvas(b).drawRect(50f, 600f, 150f, 700f, android.graphics.Paint().apply { color = Color.RED })
-        val s = Compositor(a, centrar(b, Encuadre())!!, Frase(), true).componer(b, 400, 800)
+        val s = Compositor(a, centrar(b, Encuadre())!!, emptyList(), true).componer(b, 400, 800)
         assertEquals(Color.RED, s.getPixel(256, 256)); assertEquals(Color.RED, s.getPixel(20, 20)); assertEquals(Color.WHITE, s.getPixel(6, 256)); assertEquals(Color.WHITE, s.getPixel(505, 256))
     }
 

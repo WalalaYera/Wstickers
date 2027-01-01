@@ -416,7 +416,7 @@ private fun ColumnScope.PantallaInforme(a: MainActivity, volver: () -> Unit) {
 private fun ColumnScope.PantallaLicencias(volver: () -> Unit) {
     val context = LocalContext.current
     val textos = remember {
-        listOf("avisos.txt", "Archivo-OFL.txt", "Barlow-OFL.txt", "Handjet-OFL.txt", "Lilita-OFL.txt", "OggOpus-MIT.txt", "GPL-3.0.txt").flatMap { f ->
+        listOf("avisos.txt", "Archivo-OFL.txt", "Barlow-OFL.txt", "Handjet-OFL.txt", "Lilita-OFL.txt", "OggOpus-MIT.txt", "Textos-fuentes.txt", "Apache-2.0.txt", "GPL-3.0.txt").flatMap { f ->
             context.assets.open("licencias/$f").use { it.readBytes().decodeToString() }.split("\n\n")
         }
     }

@@ -243,7 +243,7 @@ class MainActivity : ComponentActivity() {
         enFondo({
             val p = mas.buscar(id) ?: throw IOException("Ese paquete ya no existe")
             val bytes = webp.readBytes().let { if (c.esFoto && p.animado) Webp.quietaPeroAnimada(it) else it }
-            if (!mas.agregar(id, bytes, c.sonidoListo, c.frase.texto.trim().ifEmpty { c.titulo.take(40).trim() }.ifEmpty { "Sticker ${p.stickers.size + 1}" }, c.emojis)) throw IOException("Ese paquete ya tiene 30 stickers")
+            if (!mas.agregar(id, bytes, c.sonidoListo, c.frases.joinToString(" ") { it.texto.trim() }.replace('\n', ' ').trim().ifEmpty { c.titulo.take(40).trim() }.ifEmpty { "Sticker ${p.stickers.size + 1}" }, c.emojis)) throw IOException("Ese paquete ya tiene 30 stickers")
         }) { descartar(); cerrarBuscador(); releer(); irAPaquete = id }
     }
 

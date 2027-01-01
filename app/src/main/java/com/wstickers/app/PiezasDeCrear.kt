@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/* Piezas que vienen de Womitas, sin cambios. */
+/* Piezas que vienen de Womitas, con pocos cambios. */
 
 private val REDONDA = RoundedCornerShape(10.dp)
 
@@ -44,11 +44,11 @@ private val REDONDA = RoundedCornerShape(10.dp)
 @Composable
 fun Campo(
     valor: String, cambiar: (String) -> Unit, nombre: String, modifier: Modifier = Modifier,
-    ejemplo: String = "", accion: ImeAction = ImeAction.Done, listo: () -> Unit,
+    ejemplo: String = "", accion: ImeAction = ImeAction.Done, lineas: Int = 1, listo: () -> Unit,
 ) {
     val c = LocalColores.current
     BasicTextField(
-        valor, cambiar, modifier.fillMaxWidth().semantics { contentDescription = nombre }, singleLine = true,
+        valor, cambiar, modifier.fillMaxWidth().semantics { contentDescription = nombre }, singleLine = lineas == 1, maxLines = lineas,
         textStyle = TextStyle(color = c.lcdTinta.c, fontSize = 24.sp, fontFamily = Pantalla, fontWeight = FontWeight.Medium),
         cursorBrush = SolidColor(c.lcdTinta.c),
         keyboardOptions = KeyboardOptions(
@@ -56,7 +56,7 @@ fun Campo(
         ),
         keyboardActions = KeyboardActions(onDone = { listo() }, onSearch = { listo() }),
     ) { dentro ->
-        Box(Modifier.hueco(c.lcd.c, c.borde.c, REDONDA, .45f).height(54.dp).padding(horizontal = 14.dp), Alignment.CenterStart) {
+        Box(Modifier.hueco(c.lcd.c, c.borde.c, REDONDA, .45f).heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 8.dp), Alignment.CenterStart) {
             if (valor.isEmpty()) Texto(ejemplo, c.lcdTinta, 22.sp, fuente = Pantalla)
             dentro()
         }

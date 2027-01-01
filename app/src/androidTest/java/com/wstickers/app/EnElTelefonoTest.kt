@@ -95,7 +95,7 @@ class EnElTelefonoTest {
         assertTrue(preparar(c, PlanDeSonido(u, 1000, 4000)).maxOf { kotlin.math.abs(it.toInt()) } in 3000..32767)
     }
 
-    private fun foto() = Webp.fija(Compositor(c, Encuadre(), Frase("FOTO"), false).componer(BitmapFactory.decodeFile(File(salida, "cuadro.png").path), 320, 180))
+    private fun foto() = Webp.fija(Compositor(c, Encuadre(), listOf(Frase("FOTO")), false).componer(BitmapFactory.decodeFile(File(salida, "cuadro.png").path), 320, 180))
 
     /** Todo el camino de la app, como lo hace la pantalla: del video al paquete que lee WhatsApp. */
     @Test fun delVideoAlPaquete() {

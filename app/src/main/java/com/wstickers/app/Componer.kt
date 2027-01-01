@@ -14,7 +14,6 @@ import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
 import android.media.ExifInterface
 import android.net.Uri
 import java.io.IOException
@@ -44,17 +43,15 @@ data class Encuadre(val llenar: Boolean = true, val zoom: Float = 1f, val dx: Fl
     }
 }
 
-enum class Letra(val nombre: String, val fuente: Int) { GORDA("Gorda", R.font.lilita_one), ANCHA("Ancha", R.font.archivo_expanded), PIXEL("Píxel", R.font.handjet), FINA("Simple", R.font.barlow_700) }
-
-data class Frase(val texto: String = "", val arriba: Boolean = false, val letra: Letra = Letra.GORDA, val color: Int = COLORES_DE_FRASE[0])
-
-val COLORES_DE_FRASE = listOf(0xFFFFFFFF, 0xFFFFD02E, 0xFFFF7A5C, 0xFF58B947, 0xFF6FC3FF, 0xFF26124A).map { it.toInt() }
-
 /** Lo que se hace con cada cuadro, igual en la vista previa y en el sticker terminado. */
-class Compositor(private val context: Context, private val encuadre: Encuadre, private val frase: Frase, private val silueta: Boolean) {
+class Compositor(private val context: Context, private val encuadre: Encuadre, private val frases: List<Frase>, private val silueta: Boolean) {
     private val suave = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val blanco = Paint(suave).apply { colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN) }
-    private val encima by lazy(::dibujarFrase)
+    /** Los textos no cambian de un cuadro a otro: se dibujan una sola vez. */
+    private val encima by lazy {
+        frases.filter { it.texto.isNotBlank() }.takeIf { it.isNotEmpty() }
+            ?.let { l -> Bitmap.createBitmap(LADO, LADO, Bitmap.Config.ARGB_8888).also { b -> val c = Canvas(b); for (f in l) Letrero(context, f).pintar(c) } }
+    }
 
     /** [ancho] y [alto] son los de la fuente: [b] puede venir más chico, pero con la misma forma. */
     fun componer(b: Bitmap, ancho: Int, alto: Int): Bitmap {
@@ -81,44 +78,8 @@ class Compositor(private val context: Context, private val encuadre: Encuadre, p
         return salida
     }
 
-    private fun dibujarFrase(): Bitmap? {
-        val texto = frase.texto.trim()
-        if (texto.isEmpty()) return null
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = fuente(context, frase.letra)
-            textAlign = Paint.Align.CENTER
-            strokeJoin = Paint.Join.ROUND
-        }
-        // En una línea o en dos, según con cuál se lea más grande.
-        fun tamano(lineas: List<String>, tope: Float): Float { p.textSize = 100f; return minOf(tope, 100f * (LADO - 44) / lineas.maxOf { p.measureText(it) }.coerceAtLeast(1f)) }
-        var lineas = listOf(texto)
-        var talla = tamano(lineas, 96f)
-        val palabras = texto.split(Regex("\\s+"))
-        for (corte in 1 until palabras.size) {
-            val dos = listOf(palabras.take(corte).joinToString(" "), palabras.drop(corte).joinToString(" "))
-            val t = tamano(dos, 74f)
-            if (t > talla * 1.25f) { lineas = dos; talla = t }
-        }
-        p.textSize = talla
-        val alto = talla * 1.02f
-        val b = Bitmap.createBitmap(LADO, LADO, Bitmap.Config.ARGB_8888)
-        val c = Canvas(b)
-        val grosor = maxOf(6f, talla * .2f)
-        val primera = if (frase.arriba) 12 + grosor / 2 - p.fontMetrics.ascent * .86f else LADO - 14 - grosor / 2 - p.fontMetrics.descent * .5f - alto * (lineas.size - 1)
-        for (pasada in 0..1) for ((i, l) in lineas.withIndex()) {
-            p.style = if (pasada == 0) Paint.Style.STROKE else Paint.Style.FILL
-            p.strokeWidth = grosor
-            p.color = if (pasada == 1) frase.color else if (claro(frase.color)) 0xFF1B1626.toInt() else Color.WHITE
-            c.drawText(l, LADO / 2f, primera + i * alto, p)
-        }
-        return b
-    }
-
-    private fun claro(c: Int) = Color.red(c) * .3 + Color.green(c) * .59 + Color.blue(c) * .11 > 110
-
     companion object {
         const val BORDE = 8f
-        fun fuente(context: Context, l: Letra): Typeface = context.resources.getFont(l.fuente)
     }
 }
 
