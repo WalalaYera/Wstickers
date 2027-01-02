@@ -1,5 +1,6 @@
 package com.wstickers.app
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,9 +92,10 @@ fun Pestanas(nombres: List<String>, elegida: Int, elegir: (Int) -> Unit) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(22.dp)) {
             nombres.forEachIndexed { i, nombre ->
                 val si = i == elegida
+                val raya by animateFloatAsState(if (si) 1f else 0f, label = "raya")
                 Box(
                     Modifier.height(46.dp).widthIn(min = 44.dp).tocable(rol = Role.Tab) { elegir(i) }.semantics { selected = si }
-                        .drawBehind { if (si) drawRect(c.acento.c, Offset(0f, size.height - 4.dp.toPx()), Size(size.width, 4.dp.toPx())) },
+                        .drawBehind { if (raya > 0f) drawRect(c.acento.c, Offset(size.width * (1 - raya) / 2, size.height - 4.dp.toPx()), Size(size.width * raya, 4.dp.toPx())) },
                     Alignment.Center,
                 ) { Texto(nombre, if (si) c.tinta else c.gris, fuerte = si) }
             }

@@ -23,6 +23,7 @@ La llave de firma no está en el código: su ruta va en `WSTICKERS_LLAVE` y su c
 - `ProveedorStickers.kt`: la puerta por la que WhatsApp lee los paquetes.
 - `Paquetes.kt`: los paquetes incluidos. Al cambiar uno hay que subir su versión.
 - `MisStickers.kt`: el paquete de los elegidos; uno solo va tal cual, y se completa con vacíos si WhatsApp lo rechaza.
+- `Movimiento.kt`: cómo entran y salen las pantallas, las páginas y las hojas.
 - `WhatsApp.kt`: qué WhatsApp hay, si lee sonidos y cómo pedirle que agregue un paquete.
 - `Creacion.kt`, `Componer.kt`, `Cuadros.kt`, `Fondo.kt`, `Sonoro.kt`, `Webp.kt`: del video o la foto al sticker.
 - `MisPaquetes.kt`: los paquetes de la persona y su archivo `.wstickers`.

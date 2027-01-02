@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -49,48 +50,48 @@ fun App(a: MainActivity, oscuro: Boolean) {
     val paquetes = a.propios + listOfNotNull(a.mios) + Paquetes.incluidos(LocalContext.current)
     val cerrar = { abierto = null; a.callar() }
     LaunchedEffect(a.irAPaquete) { a.irAPaquete?.let { donde = it; a.irAPaquete = null } }
-    CompositionLocalProvider(LocalColores provides colores) {
-        BackHandler(donde != "inicio") { donde = if (donde == "licencias" || donde == "informe") "ajustes" else "inicio" }
+    val aqui = a.irAPaquete ?: donde
+    val origenes = remember { mutableMapOf<String, Rect>() }
+    CompositionLocalProvider(LocalColores provides colores, LocalOrigenes provides origenes) {
+        BackHandler(aqui != "inicio") { donde = if (donde == "licencias" || donde == "informe") "ajustes" else "inicio" }
         Box(Modifier.fillMaxSize().background(colores.fondo.c)) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = MARGEN_LATERAL).padding(top = 8.dp), Arrangement.spacedBy(14.dp)) {
-                val p = paquetes.find { it.id == donde }
-                val nuevo = a.creando
+            val p = paquetes.find { it.id == aqui }
+            val nuevo = a.creando
+            val buscador = a.buscador
+            val inicio = { donde = "inicio" }
+            val ajustes = { donde = "ajustes" }
+            Pantallas(
                 when {
-                    nuevo != null -> PantallaCrear(a, nuevo)
-                    a.buscador != null -> PantallaBuscador(a, a.buscador!!)
-                    p != null -> PantallaPaquete(a, p, { donde = "inicio" }) { abierto = it; a.tocar(it) }
-                    donde == "ajustes" -> PantallaAjustes(a, { donde = "inicio" }) { donde = it }
-                    donde == "informe" -> PantallaInforme(a) { donde = "ajustes" }
-                    donde == "licencias" -> PantallaLicencias { donde = "ajustes" }
-                    else -> Inicio(a, paquetes) { donde = it }
-                }
+                    nuevo != null -> Pantalla("crear-${System.identityHashCode(nuevo)}", 3, Llegada.SUBE) { PantallaCrear(a, nuevo) }
+                    buscador != null -> Pantalla("buscar", 2, Llegada.EXPANDE) { PantallaBuscador(a, buscador) }
+                    p != null -> Pantalla(p.id, 1, Llegada.EXPANDE) { PantallaPaquete(a, p, inicio) { abierto = it; a.tocar(it) } }
+                    aqui == "ajustes" -> Pantalla("ajustes", 1, Llegada.DESLIZA) { PantallaAjustes(a, inicio) { donde = it } }
+                    aqui == "informe" -> Pantalla("informe", 2, Llegada.DESLIZA) { PantallaInforme(a, ajustes) }
+                    aqui == "licencias" -> Pantalla("licencias", 2, Llegada.DESLIZA) { PantallaLicencias(ajustes) }
+                    else -> Pantalla("inicio", 0, Llegada.DESLIZA) { Inicio(a, paquetes) { donde = it } }
+                },
+                Modifier.systemBarsPadding().imePadding().padding(horizontal = MARGEN_LATERAL).padding(top = 8.dp),
+            )
+            // Con su colección: si se borra, la hoja se retira mostrando lo que tenía.
+            Hoja(abierto?.let { s -> s to paquetes.find { p -> p.propio && p.stickers.any { it.archivo == s.archivo } } }, cerrar) { (s, suyo) ->
+                if (suyo != null) StickerPropio(a, suyo, suyo.stickers.first { it.archivo == s.archivo }, cerrar) else StickerGrande(a, s, cerrar)
             }
-            abierto?.let { s ->
-                val suyo = paquetes.find { p -> p.propio && p.stickers.any { it.archivo == s.archivo } }
-                Hoja(cerrar) { if (suyo != null) StickerPropio(a, suyo, suyo.stickers.first { it.archivo == s.archivo }, cerrar) else StickerGrande(a, s, cerrar) }
+            Hoja(Unit.takeIf { a.nuevaColeccion }, { a.nuevaColeccion = false }) { NuevaColeccion(a) }
+            Hoja(Unit.takeIf { a.nuevoSticker }, { a.nuevoSticker = false }) { NuevoSticker(a) }
+            PanelEspera(nuevo?.espera) { a.creando?.cancelar() }
+            PanelEspera(a.abriendo?.espera, a::dejarDeAbrir)
+            PanelEspera(a.actualizando, a::dejarDeActualizar)
+            Hoja(a.porPoner, { a.porPoner = null }) { p ->
+                Titulo2("¿A cuál lo agrego?")
+                for (w in a.whatsapps) Boton(w.nombre, { a.porPoner = null; a.ponerEn(w, p) }, Modifier.fillMaxWidth())
+                BotonTexto("Cancelar") { a.porPoner = null }
             }
-            if (a.nuevaColeccion) Hoja({ a.nuevaColeccion = false }) { NuevaColeccion(a) }
-            if (a.nuevoSticker) Hoja({ a.nuevoSticker = false }) { NuevoSticker(a) }
-            a.creando?.let { n ->
-                n.espera?.let { PanelEspera(it, n::cancelar) }
-            }
-            a.abriendo?.espera?.let { PanelEspera(it, a::dejarDeAbrir) }
-            a.actualizando?.let { PanelEspera(it, a::dejarDeActualizar) }
-            a.porPoner?.let { p ->
-                Hoja({ a.porPoner = null }) {
-                    Titulo2("¿A cuál lo agrego?")
-                    for (w in a.whatsapps) Boton(w.nombre, { a.porPoner = null; a.ponerEn(w, p) }, Modifier.fillMaxWidth())
-                    BotonTexto("Cancelar") { a.porPoner = null }
-                }
-            }
-            a.aviso?.let { v ->
-                Hoja({ a.aviso = null }) {
-                    Titulo2(v.titulo)
-                    Texto(v.texto, lineas = 14, alto = 1.35f)
-                    if (v.boton != null) Boton(v.boton, { a.aviso = null; v.alTocar() }, Modifier.fillMaxWidth())
-                    if (v.otro != null) BotonTexto(v.otro) { a.aviso = null; v.alTocarOtro() }
-                    BotonTexto("Cerrar") { a.aviso = null }
-                }
+            Hoja(a.aviso, { a.aviso = null }) { v ->
+                Titulo2(v.titulo)
+                Texto(v.texto, lineas = 14, alto = 1.35f)
+                if (v.boton != null) Boton(v.boton, { a.aviso = null; v.alTocar() }, Modifier.fillMaxWidth())
+                if (v.otro != null) BotonTexto(v.otro) { a.aviso = null; v.alTocarOtro() }
+                BotonTexto("Cerrar") { a.aviso = null }
             }
         }
     }
@@ -111,7 +112,7 @@ private fun ColumnScope.Inicio(a: MainActivity, paquetes: List<Paquete>, ir: (St
             Spacer(Modifier.height(22.dp))
             for (p in paquetes) {
                 Linea(Modifier.aSangre())
-                Column(Modifier.aSangre().clickable(role = Role.Button) { ir(p.id) }.padding(top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.aSangre().origenDe(p.id).clickable(role = Role.Button) { ir(p.id) }.padding(top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.padding(horizontal = MARGEN_LATERAL), Arrangement.spacedBy(12.dp)) {
                         Texto(p.nombre, size = 20.sp, modifier = Modifier.weight(1f).alignByBaseline(), fuerte = true, junto = -.01f)
                         Texto(
@@ -156,7 +157,7 @@ private fun Partidas(a: MainActivity) {
     val c = LocalColores.current
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).tocable(alTocar = a::abrirBuscador).border(2.dp, c.tinta.c, Forma).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).origenDe("buscar").tocable(alTocar = a::abrirBuscador).border(2.dp, c.tinta.c, Forma).padding(horizontal = 16.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
         ) { Icono(Ic.BUSCAR); Texto("Busca o pega un enlace", c.gris) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -216,7 +217,7 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
         items(p.stickers, key = { it.archivo }) { s ->
             val marcado = marcados?.contains(s) == true
             Column(
-                Modifier.tocable(rol = if (marcados == null) Role.Button else Role.Checkbox) {
+                Modifier.animateItem().tocable(rol = if (marcados == null) Role.Button else Role.Checkbox) {
                     if (a.ajustes.vibrar) vibrar.performHapticFeedback(HapticFeedbackType.LongPress)
                     val m = marcados
                     if (m == null) abrir(s) else marcados = if (marcado) m - s else m + s

@@ -1,7 +1,11 @@
 package com.wstickers.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -137,8 +142,9 @@ fun Pastilla(
     size: TextUnit = 16.sp, fuente: FontFamily = Normal, nombre: String? = null,
 ) {
     val c = LocalColores.current
+    val borde by animateColorAsState(if (elegida) c.tinta.c else c.linea.c, label = "borde")
     Box(
-        modifier.height(46.dp).tocable(rol = rol, alTocar = alTocar).border(2.dp, if (elegida) c.tinta.c else c.linea.c, CircleShape)
+        modifier.height(46.dp).tocable(rol = rol, alTocar = alTocar).border(2.dp, borde, CircleShape)
             .then(if (nombre != null) Modifier.semantics { contentDescription = nombre } else Modifier).padding(horizontal = 7.dp),
         Alignment.Center,
     ) { Texto(texto, size = size, fuente = fuente, align = TextAlign.Center, peso = FontWeight.SemiBold) }
@@ -189,33 +195,38 @@ fun Seccion(titulo: String, contenido: @Composable ColumnScope.() -> Unit) = Col
 @Composable
 fun Interruptor(texto: String, si: Boolean, cambiar: (Boolean) -> Unit) {
     val c = LocalColores.current
+    val corre by animateDpAsState(if (si) 22.dp else 0.dp, label = "corre")
+    val pista by animateColorAsState(if (si) c.acento.c else c.linea.c, label = "pista")
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(si, role = Role.Switch, onValueChange = cambiar), verticalAlignment = Alignment.CenterVertically) {
         Texto(texto, modifier = Modifier.weight(1f).padding(end = 12.dp), lineas = 2)
         Box(
-            Modifier.size(54.dp, 32.dp).clip(CircleShape).background(if (si) c.acento.c else c.linea.c).padding(4.dp),
-            if (si) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.size(24.dp).background(if (si) TINTA.c else c.gris.c, CircleShape)) }
+            Modifier.size(54.dp, 32.dp).clip(CircleShape).background(pista).padding(4.dp),
+            Alignment.CenterStart,
+        ) { Box(Modifier.offset(x = corre).size(24.dp).background(if (si) TINTA.c else c.gris.c, CircleShape)) }
     }
 }
 
-/** Sube desde abajo, encima de la pantalla. */
+/** Sube desde abajo, encima de la pantalla, mientras [valor] no sea null. */
 @Composable
-fun Hoja(cerrar: () -> Unit, contenido: @Composable ColumnScope.() -> Unit) {
+fun <T : Any> Hoja(valor: T?, cerrar: () -> Unit, contenido: @Composable ColumnScope.(T) -> Unit) = Encima(valor) { v, p, seVa ->
     val c = LocalColores.current
-    BackHandler(onBack = cerrar)
-    Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClick = cerrar))
-        Column(
-            Modifier.statusBarsPadding().fillMaxWidth().background(c.fondo.c, RoundedCornerShape(28.dp, 28.dp))
-                .clickable(remember { MutableInteractionSource() }, null) {}
-                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(MARGEN_LATERAL, 24.dp, MARGEN_LATERAL, 16.dp),
-            Arrangement.spacedBy(12.dp), content = contenido,
-        )
-    }
+    BackHandler { if (!seVa) cerrar() }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = p() }.background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClick = cerrar))
+    Column(
+        Modifier.align(Alignment.BottomCenter).statusBarsPadding().graphicsLayer { translationY = (1 - p()) * size.height }.fillMaxWidth().background(c.fondo.c, RoundedCornerShape(28.dp, 28.dp))
+            .clickable(remember { MutableInteractionSource() }, null) {}
+            .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(MARGEN_LATERAL, 24.dp, MARGEN_LATERAL, 16.dp),
+        Arrangement.spacedBy(12.dp),
+    ) { contenido(v) }
 }
 
-/** Una pregunta o un formulario en el centro. */
+/** Una pregunta o un formulario en el centro. Crece apenas al aparecer. */
 @Composable
 fun Dialogo(cerrar: () -> Unit, contenido: @Composable ColumnScope.() -> Unit) = androidx.compose.ui.window.Dialog(cerrar) {
-    Column(Modifier.background(LocalColores.current.fondo.c, FormaVista).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp), content = contenido)
+    val p = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(220)) }
+    Column(
+        Modifier.graphicsLayer { alpha = p.value; val e = .88f + .12f * p.value; scaleX = e; scaleY = e }.background(LocalColores.current.fondo.c, FormaVista).verticalScroll(rememberScrollState()).padding(20.dp),
+        Arrangement.spacedBy(12.dp), content = contenido,
+    )
 }

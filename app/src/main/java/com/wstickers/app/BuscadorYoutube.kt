@@ -104,7 +104,7 @@ fun ColumnScope.PantallaBuscador(a: MainActivity, b: Buscador) {
         val nuevo = texto.trim()
         if (nuevo.isNotEmpty() && nuevo != b.texto) item { Renglon(if ("://" in nuevo) "Abrir el enlace" else "Buscar «$nuevo»", ir) }
         if (b.corregido != null) item { Ayuda("Resultados de «${b.corregido}»") }
-        items(b.videos, { it.enlace }) { Fila(it) { foco.clearFocus(); a.traer(it.enlace) } }
+        items(b.videos, { it.enlace }) { Box(Modifier.animateItem()) { Fila(it) { foco.clearFocus(); a.traer(it.enlace) } } }
         val fallo = b.fallo
         when {
             fallo != null -> item { Nota("$fallo.", "Probar otra vez", a::masVideos) }

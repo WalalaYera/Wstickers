@@ -72,7 +72,7 @@ fun ColumnScope.PonerTexto(c: Creacion) {
                 f.texto.isBlank() -> Ayuda("Lo que escribas va encima del sticker. Es opcional.")
                 else -> {
                     Pestanas(listOf("Letra", "Color", "Borde", "Tamaño"), pestana) { pestana = it }
-                    key(pestana) {
+                    Paginas(pestana, Modifier.weight(1f).fillMaxWidth(), { it }) { pestana ->
                         Column(Modifier.weight(1f).aSangre().verticalScroll(rememberScrollState()).padding(horizontal = MARGEN_LATERAL).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                             when (pestana) {
                                 0 -> Letras(f.letra) { c.frase = c.frase.copy(letra = it) }

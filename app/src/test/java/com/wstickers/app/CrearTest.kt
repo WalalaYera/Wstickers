@@ -49,6 +49,7 @@ class CrearTest {
         poner("video", imagen()); poner("trozo", Trozo(24_000, 300)); poner("ancho", 1280); poner("alto", 720)
         regla.runOnUiThread { c.trozo.correr(12_000); org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "setCreando", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Creacion::class.java, c)) }
         regla.onNodeWithText("3 s").performClick(); assertEquals(3_000, c.trozo.ms)
+        regla.onNodeWithText("Emojis").performClick(); regla.waitForIdle(); regla.onNodeWithText("Cortar").performClick(); regla.waitForIdle()
         regla.onNodeWithContentDescription("Salir").performClick()
         regla.onNodeWithText("Descartar").performClick(); regla.waitForIdle(); assertNull(a.creando)
     }
@@ -79,7 +80,10 @@ class CrearTest {
         assertEquals("va directo a elegir un audio", Intent.ACTION_OPEN_DOCUMENT, org.robolectric.Shadows.shadowOf(a).nextStartedActivity.action)
         regla.onNodeWithText("Texto").performClick()
         regla.onNodeWithContentDescription("Texto del sticker").performTextInput("¡BUENOS DÍAS GRUPO!"); foto("texto")
-        regla.onNodeWithText("Emojis").performClick(); foto("emojis")
+        regla.mainClock.autoAdvance = false
+        regla.onNodeWithText("Emojis").performClick(); regla.mainClock.advanceTimeBy(90); org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        regla.onAllNodes(isRoot()).onLast().captureRoboImage("build/fotos/mov-7.png")
+        regla.mainClock.autoAdvance = true; foto("emojis")
         regla.onNodeWithText("Guardar").performClick()
         esperar { c.listo != null && c.espera == null }
         foto("guardar")

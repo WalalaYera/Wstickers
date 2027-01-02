@@ -17,7 +17,10 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -59,37 +62,18 @@ import kotlinx.coroutines.withContext
 fun segundos(ms: Long) = if (ms < 60_000) "${ms / 1000},${ms / 100 % 10} s" else "${ms / 60_000}:${"%02d".format(ms / 1000 % 60)},${ms / 100 % 10}"
 
 /** El editor: la vista arriba, las herramientas abajo y, entre medio, lo de la herramienta abierta. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColumnScope.PantallaCrear(a: MainActivity, c: Creacion) {
     var salir by remember { mutableStateOf(false) }
     val atras = { if (!c.volver()) salir = true }
     BackHandler(onBack = atras)
     LaunchedEffect(c) { c.recordar() }
-    when (c.paso) {
-        Paso.CORREGIR -> { Cabecera(c.paso.titulo, atras, chica = true); Corregir(c) }
-        Paso.GUARDAR -> { Cabecera(c.paso.titulo, atras, chica = true); Guardar(a, c) }
-        else -> {
-            val col = LocalColores.current
-            val foco = LocalFocusManager.current
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                BotonIcono("Salir", Ic.CERRAR, Modifier.offset(x = (-10).dp)) { salir = true }
-                Box(Modifier.heightIn(min = 44.dp).tocable(c.sePuedeDeshacer, alTocar = c::deshacer).padding(horizontal = 12.dp), Alignment.Center) {
-                    Texto("Deshacer", if (c.sePuedeDeshacer) col.tinta else col.gris.let { it and 0xFFFFFF or (0x90 shl 24) }, 16.sp)
-                }
-                Box(
-                    Modifier.heightIn(min = 46.dp).tocable { foco.clearFocus(); c.irA(Paso.GUARDAR) }.background(col.acento.c, CircleShape).padding(horizontal = 22.dp),
-                    Alignment.Center,
-                ) { Texto("Guardar", col.sobreAcento, fuerte = true) }
-            }
-            when (c.paso) {
-                Paso.RECORTAR -> Recortar(c)
-                Paso.ENCUADRAR -> Encuadrar(c)
-                Paso.SONIDO -> Sonido(a, c)
-                Paso.TEXTO -> PonerTexto(c)
-                else -> Mesa(.5f, { VistaPrevia(c, true) }) { ElegirEmojis(c.emojis) { c.emojis = it } }
-            }
-            if (!WindowInsets.isImeVisible) Herramientas(c)
+    // Corregir y guardar son pantallas aparte; las herramientas comparten la misma.
+    Paginas(if (c.paso < Paso.CORREGIR) null else c.paso, Modifier.weight(1f).fillMaxWidth(), { it?.ordinal ?: -1 }) { aparte ->
+        when (aparte) {
+            Paso.CORREGIR -> { Cabecera(aparte.titulo, atras, chica = true); Corregir(c) }
+            Paso.GUARDAR -> { Cabecera(aparte.titulo, atras, chica = true); Guardar(a, c) }
+            else -> Editor(a, c) { salir = true }
         }
     }
     if (salir) Dialogo({ salir = false }) {
@@ -100,17 +84,48 @@ fun ColumnScope.PantallaCrear(a: MainActivity, c: Creacion) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Herramientas(c: Creacion) {
+private fun ColumnScope.Editor(a: MainActivity, c: Creacion, salir: () -> Unit) {
+    val col = LocalColores.current
+    val foco = LocalFocusManager.current
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        BotonIcono("Salir", Ic.CERRAR, Modifier.offset(x = (-10).dp), alTocar = salir)
+        Box(Modifier.heightIn(min = 44.dp).tocable(c.sePuedeDeshacer, alTocar = c::deshacer).padding(horizontal = 12.dp), Alignment.Center) {
+            Texto("Deshacer", if (c.sePuedeDeshacer) col.tinta else col.gris.let { it and 0xFFFFFF or (0x90 shl 24) }, 16.sp)
+        }
+        Box(
+            Modifier.heightIn(min = 46.dp).tocable { foco.clearFocus(); c.irA(Paso.GUARDAR) }.background(col.acento.c, CircleShape).padding(horizontal = 22.dp),
+            Alignment.Center,
+        ) { Texto("Guardar", col.sobreAcento, fuerte = true) }
+    }
+    // Mientras se va, sigue mostrando la herramienta en que estaba.
+    val ultima = remember { arrayOf(c.paso) }
+    if (c.paso < Paso.CORREGIR) ultima[0] = c.paso
+    Paginas(ultima[0], Modifier.weight(1f).fillMaxWidth(), { it.ordinal }) { paso ->
+        when (paso) {
+            Paso.RECORTAR -> Recortar(c)
+            Paso.ENCUADRAR -> Encuadrar(c)
+            Paso.SONIDO -> Sonido(a, c)
+            Paso.TEXTO -> PonerTexto(c)
+            else -> Mesa(.5f, { VistaPrevia(c, true) }) { ElegirEmojis(c.emojis) { c.emojis = it } }
+        }
+    }
+    if (!WindowInsets.isImeVisible) Herramientas(c, ultima[0])
+}
+
+@Composable
+private fun Herramientas(c: Creacion, paso: Paso) {
     val col = LocalColores.current
     Column(Modifier.aSangre(8.dp)) {
         Linea()
         Row(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(2.dp)) {
             for (p in c.herramientas) {
-                val si = p == c.paso
+                val si = p == paso
+                val fondo by animateColorAsState(if (si) col.tinta.c else col.tinta.c.copy(alpha = 0f), label = "fondo")
                 Column(
                     Modifier.weight(1f).heightIn(min = 68.dp).tocable(rol = Role.Tab) { if (!si) c.irA(p) }.semantics { selected = si }
-                        .background(if (si) col.tinta.c else Color.Transparent, Forma),
+                        .background(fondo, Forma),
                     Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
                 ) {
                     val letra = if (si) col.fondo else col.tinta
@@ -147,15 +162,16 @@ private fun BoxScope.Redondo(nombre: String, icono: Ic, alTocar: () -> Unit) = B
 
 /** Tapa la pantalla mientras hay que esperar. */
 @Composable
-fun PanelEspera(e: Espera, cancelar: () -> Unit) {
+fun PanelEspera(espera: Espera?, cancelar: () -> Unit) = Encima(espera) { e, p, seVa ->
     val c = LocalColores.current
-    BackHandler(onBack = cancelar)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null) {}, Alignment.Center) {
-        Column(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().background(c.fondo.c, FormaVista).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+    BackHandler { if (!seVa) cancelar() }
+    val lleva by animateFloatAsState(e.parte?.coerceIn(.04f, 1f) ?: 0f, label = "lleva")
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = p() }.background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null) {}, Alignment.Center) {
+        Column(Modifier.graphicsLayer { val x = .9f + .1f * p(); scaleX = x; scaleY = x }.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().background(c.fondo.c, FormaVista).padding(20.dp), Arrangement.spacedBy(16.dp)) {
             if (e.parte != null) Dato("${(e.parte * 100).roundToInt()} %")
             Texto(e.que, lineas = 3, peso = FontWeight.SemiBold)
             Box(Modifier.fillMaxWidth().height(10.dp).background(c.linea.c, CircleShape)) {
-                if (e.parte != null) Box(Modifier.fillMaxWidth(e.parte.coerceIn(.04f, 1f)).fillMaxHeight().background(c.acento.c, CircleShape))
+                if (e.parte != null) Box(Modifier.fillMaxWidth(lleva).fillMaxHeight().background(c.acento.c, CircleShape))
             }
             BotonTexto("Cancelar", alTocar = cancelar)
         }

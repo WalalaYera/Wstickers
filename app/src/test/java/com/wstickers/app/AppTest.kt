@@ -297,6 +297,31 @@ class AppTest {
         }
     }
 
+    /** Fotos a medio camino: la vuelta tiene que deshacer la ida. */
+    @Test fun `las pantallas se mueven al entrar y al salir`() {
+        foto("mov-antes")
+        val r = regla.mainClock
+        r.autoAdvance = false
+        fun cuadro(n: String, ms: Long) { r.advanceTimeBy(ms); org.robolectric.shadows.ShadowLooper.idleMainLooper(); regla.onAllNodes(isRoot()).onLast().captureRoboImage("build/fotos/$n.png") }
+        regla.onNodeWithText("El pato y sus amigos").performClick(); cuadro("mov-1", 80); cuadro("mov-2", 60)
+        r.autoAdvance = true; regla.waitForIdle()
+        regla.onNodeWithText("¿Qué quieres convertir en sticker?").assertDoesNotExist()
+        r.autoAdvance = false
+        regla.onNodeWithContentDescription("Volver").performClick(); cuadro("mov-3", 100)
+        // Un segundo toque mientras se va no hace nada.
+        r.autoAdvance = true; regla.waitForIdle(); foto("mov-4")
+        regla.onNodeWithText("¿Qué quieres convertir en sticker?").assertIsDisplayed()
+        r.autoAdvance = false
+        regla.onNodeWithContentDescription("Ajustes").performClick(); cuadro("mov-5", 110)
+        r.autoAdvance = true; regla.waitForIdle()
+        regla.onNodeWithContentDescription("Volver").performClick(); regla.waitForIdle()
+        r.autoAdvance = false
+        regla.onNodeWithText("Nueva colección").performClick(); cuadro("mov-6", 90)
+        r.autoAdvance = true; regla.waitForIdle()
+        regla.onNodeWithText("Cancelar").performClick(); regla.waitForIdle()
+        regla.onNodeWithText("Cancelar").assertDoesNotExist()
+    }
+
     @Test fun `ajustes y tema oscuro`() {
         regla.runOnUiThread { a.cambiar(a.ajustes.copy(tema = Tema.OSCURO)) }; foto("inicio-oscuro")
         regla.onNodeWithText("Nueva colección").assertIsDisplayed()
