@@ -1,5 +1,6 @@
 package com.wstickers.youtube;
 
+import com.grack.nanojson.JsonObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -14,6 +15,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.schabi.newpipe.extractor.MediaFormat;
 import org.schabi.newpipe.extractor.NewPipe;
 import org.schabi.newpipe.extractor.downloader.Downloader;
@@ -21,10 +25,14 @@ import org.schabi.newpipe.extractor.downloader.Request;
 import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.exceptions.AgeRestrictedContentException;
 import org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException;
+import org.schabi.newpipe.extractor.exceptions.ParsingException;
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
 import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException;
+import org.schabi.newpipe.extractor.localization.ContentCountry;
 import org.schabi.newpipe.extractor.localization.Localization;
+import org.schabi.newpipe.extractor.services.youtube.ItagItem;
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper;
+import org.schabi.newpipe.extractor.services.youtube.YoutubeStreamHelper;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.AudioTrackType;
 import org.schabi.newpipe.extractor.stream.DeliveryMethod;
@@ -42,55 +50,180 @@ public final class YoutubeVideo {
 
     public final String titulo;
     private final List<Opcion> opciones;
+    private final Renovar renovar;
+
+    /** Cuántas veces se le piden direcciones nuevas a YouTube cuando niega las que dio. */
+    private static final int RENOVACIONES = 4;
 
     /** Una forma de bajarlo. YouTube suele dar el sonido aparte: entonces [audio] no es null. */
     public static final class Opcion {
         public final String video;
         public final String audio;
 
-        Opcion(final String video, final String audio) { this.video = video; this.audio = audio; }
+        public Opcion(final String video, final String audio) { this.video = video; this.audio = audio; }
     }
 
     /** Devuelve false para cancelar la descarga. */
     public interface Avance { boolean seguir(float parte); }
+
+    /** Pide direcciones nuevas para el mismo video. [vez] parte en 1. */
+    public interface Renovar { List<Opcion> pedir(int vez) throws IOException; }
 
     /** Falla con un mensaje para mostrar tal cual. */
     public static final class Fallo extends IOException {
         Fallo(final String mensaje, final Throwable causa) { super(mensaje, causa); }
     }
 
-    private YoutubeVideo(final String titulo, final List<Opcion> opciones) {
+    public YoutubeVideo(final String titulo, final List<Opcion> opciones, final Renovar renovar) {
         this.titulo = titulo;
         this.opciones = opciones;
+        this.renovar = renovar;
     }
 
     public static YoutubeVideo buscar(final String enlace) throws IOException {
         iniciar();
+        // Se turnan: a veces YouTube niega lo que le da a un cliente y no lo que le da al otro.
+        final Renovar renovar = vez -> (vez % 2 == 1 ? delProductor(enlace) : normal(enlace)).opciones;
+        YoutubeVideo v;
+        try {
+            v = normal(enlace);
+        } catch (final Fallo e) {
+            if (!(e.getCause() instanceof SignInConfirmNotBotException)) throw e;
+            try { v = delProductor(enlace); } catch (final IOException otro) { throw e; }
+        }
+        return new YoutubeVideo(v.titulo, v.opciones, renovar);
+    }
+
+    /** Como lo busca NewPipe. */
+    private static YoutubeVideo normal(final String enlace) throws Fallo {
         try {
             final StreamInfo info = StreamInfo.getInfo(enlace);
-            if (info.getDuration() <= 0) throw new Fallo("Ese video está en vivo. Prueba cuando termine", null);
-            return new YoutubeVideo(info.getName(), elegir(info.getVideoStreams(), info.getVideoOnlyStreams(), info.getAudioStreams(), info.getDuration()));
+            if (info.getDuration() <= 0) throw new Fallo(EN_VIVO, null);
+            return new YoutubeVideo(info.getName(), elegir(info.getVideoStreams(), info.getVideoOnlyStreams(), info.getAudioStreams(), info.getDuration()), null);
         } catch (final Exception e) {
             throw fallo(e);
         }
     }
 
-    /** Baja el video y, si viene aparte, su sonido. Devuelve si hay algo en [audio]. */
+    private static final String EN_VIVO = "Ese video está en vivo. Prueba cuando termine";
+
+    /**
+     * Como lo ve la app de YouTube para quienes publican videos. Da menos calidades, todas en H.264 y AAC, pero sus
+     * direcciones son otras: sirve cuando YouTube niega las del cliente de siempre (NewPipe#13824, yt-dlp#18323).
+     */
+    public static YoutubeVideo delProductor(final String enlace) throws Fallo {
+        try {
+            final Matcher m = Pattern.compile("v=([\\w-]{11})").matcher(enlace);
+            if (!m.find()) throw new Fallo("Ese enlace no es de un video de YouTube", null);
+            final String cpn = cpn();
+            final JsonObject o = YoutubeStreamHelper.getIosProducerPlayerResponse(new ContentCountry("CL"), new Localization("es", "CL"), m.group(1), cpn);
+            final JsonObject detalles = o.getObject("videoDetails");
+            final JsonObject datos = o.getObject("streamingData");
+            if (!"OK".equals(o.getObject("playabilityStatus").getString("status"))) {
+                final String motivo = o.getObject("playabilityStatus").getString("reason");
+                throw new Fallo(motivo == null ? "Ese video no está disponible" : "YouTube dice: " + motivo, null);
+            }
+            final long segundos = Long.parseLong(detalles.getString("lengthSeconds", "0"));
+            if (segundos <= 0) throw new Fallo(EN_VIVO, null);
+            final List<VideoStream> juntos = new ArrayList<>();
+            final List<VideoStream> solos = new ArrayList<>();
+            final List<AudioStream> audios = new ArrayList<>();
+            for (final Object f : datos.getArray("formats")) leer((JsonObject) f, cpn, juntos, null);
+            for (final Object f : datos.getArray("adaptiveFormats")) leer((JsonObject) f, cpn, solos, audios);
+            return new YoutubeVideo(detalles.getString("title", "").trim(), elegir(juntos, solos, audios, segundos), null);
+        } catch (final Exception e) {
+            throw fallo(e);
+        }
+    }
+
+    /** Agrega un formato a la lista que le toca. [audios] es null en los que traen imagen y sonido juntos. */
+    private static void leer(final JsonObject f, final String cpn, final List<VideoStream> videos, final List<AudioStream> audios) {
+        final String url = f.getString("url");
+        final ItagItem i;
+        try { i = ItagItem.getItag(f.getInt("itag")); } catch (final ParsingException e) { return; } // uno que no se conoce
+        if (url == null) return;
+        final String tipo = f.getString("mimeType", "");
+        final String direccion = url + "&cpn=" + cpn;
+        i.setBitrate(f.getInt("bitrate"));
+        i.setContentLength(Long.parseLong(f.getString("contentLength", "-1")));
+        if (tipo.startsWith("audio/")) {
+            if (audios == null) return;
+            final String pista = f.getObject("audioTrack").getString("id");
+            audios.add(new AudioStream.Builder().setId(String.valueOf(f.getInt("itag"))).setContent(direccion, true).setMediaFormat(i.getMediaFormat())
+                    .setAverageBitrate(f.getInt("averageBitrate", f.getInt("bitrate")) / 1000)
+                    // «es.4» es la pista original; los doblajes terminan en otro número.
+                    .setAudioTrackType(pista == null ? null : pista.endsWith(".4") ? AudioTrackType.ORIGINAL : AudioTrackType.DUBBED).build());
+            return;
+        }
+        i.setWidth(f.getInt("width"));
+        i.setHeight(f.getInt("height"));
+        final Matcher c = Pattern.compile("codecs=\"([^\",]+)").matcher(tipo);
+        if (c.find()) i.setCodec(c.group(1));
+        videos.add(new VideoStream.Builder().setId(String.valueOf(f.getInt("itag"))).setContent(direccion, true).setIsVideoOnly(audios != null)
+                .setMediaFormat(i.getMediaFormat()).setResolution(f.getString("qualityLabel", "")).setItagItem(i).build());
+    }
+
+    private static String cpn() {
+        final String letras = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        final Random azar = new Random();
+        final StringBuilder b = new StringBuilder();
+        for (int k = 0; k < 16; k++) b.append(letras.charAt(azar.nextInt(letras.length())));
+        return b.toString();
+    }
+
+    /**
+     * Baja el video y, si viene aparte, su sonido. Devuelve si hay algo en [audio]. Si YouTube niega una dirección, aunque sea
+     * a medio bajar, prueba otra, y después pide nuevas. Lo que ya bajó se aprovecha cuando el archivo es el mismo.
+     */
     public boolean bajar(final File video, final File audio, final Avance avance) throws IOException {
+        final Parcial v = new Parcial(video);
+        final Parcial a = new Parcial(audio);
+        List<Opcion> lista = opciones;
         Fallo ultimo = null;
-        for (final Opcion o : opciones) {
-            try {
-                final float corte = o.audio == null ? 1f : .9f;
-                bajar(o.video, video, p -> avance.seguir(p * corte));
-                if (o.audio != null) bajar(o.audio, audio, p -> avance.seguir(corte + p * (1 - corte)));
-                return o.audio != null;
-            } catch (final Fallo e) {
-                ultimo = e;
-            } catch (final IOException e) {
-                throw fallo(e);
+        for (int vez = 0; ; ) {
+            for (final Opcion o : lista) {
+                try {
+                    final float corte = o.audio == null ? 1f : .9f;
+                    bajar(o.video, v, p -> avance.seguir(p * corte));
+                    if (o.audio != null) bajar(o.audio, a, p -> avance.seguir(corte + p * (1 - corte)));
+                    return o.audio != null;
+                } catch (final Fallo e) {
+                    ultimo = e;
+                } catch (final IOException e) {
+                    throw fallo(e);
+                }
+            }
+            lista = List.of();
+            while (lista.isEmpty()) {
+                if (++vez > RENOVACIONES) throw ultimo;
+                if (!avance.seguir(0f)) throw new InterruptedIOException();
+                try { lista = renovar.pedir(vez); } catch (final Fallo e) { /* se cuenta el motivo de la descarga, que es el de verdad */ }
             }
         }
-        throw ultimo;
+    }
+
+    /** Un archivo a medio bajar, y de cuál de los de YouTube es. */
+    private static final class Parcial {
+        final File archivo;
+        String cual = "";
+        long van;
+        long total = -1;
+
+        Parcial(final File archivo) { this.archivo = archivo; }
+
+        /** Parte de cero, salvo que [direccion] lleve al mismo archivo: mismo formato, mismo peso y misma fecha. */
+        void para(final String direccion) {
+            final String nuevo = dato(direccion, "itag") + "|" + dato(direccion, "clen") + "|" + dato(direccion, "lmt");
+            if (nuevo.equals(cual) && !nuevo.contains("?")) return;
+            cual = nuevo;
+            van = 0;
+            total = -1;
+        }
+
+        private static String dato(final String direccion, final String nombre) {
+            final Matcher m = Pattern.compile("[?&]" + nombre + "=([^&]+)").matcher(direccion);
+            return m.find() ? m.group(1) : "?";
+        }
     }
 
     /**
@@ -188,43 +321,42 @@ public final class YoutubeVideo {
         return Red.NAVEGADOR;
     }
 
-    /** Baja por trozos: YouTube frena las descargas pedidas de una sola vez. */
-    private static void bajar(final String direccion, final File destino, final Avance avance) throws IOException {
+    /** Baja por trozos: YouTube frena las descargas pedidas de una sola vez. Sigue desde donde quedó [f]. */
+    private static void bajar(final String direccion, final Parcial f, final Avance avance) throws IOException {
         final int trozo = 4 * 1024 * 1024;
-        long total = -1;
-        long van = 0;
         final byte[] b = new byte[64 * 1024];
-        try (OutputStream salida = new FileOutputStream(destino)) {
-            while (total < 0 || van < total) {
+        f.para(direccion);
+        try (OutputStream salida = new FileOutputStream(f.archivo, f.van > 0)) {
+            while (f.total < 0 || f.van < f.total) {
                 final HttpURLConnection c = (HttpURLConnection) new URL(direccion).openConnection();
                 c.setConnectTimeout(15_000);
                 c.setReadTimeout(20_000);
                 c.setRequestProperty("User-Agent", navegador(direccion));
                 c.setRequestProperty("Accept-Encoding", "identity");
-                c.setRequestProperty("Range", "bytes=" + van + "-" + (van + trozo - 1));
+                c.setRequestProperty("Range", "bytes=" + f.van + "-" + (f.van + trozo - 1));
                 try {
                     final int codigo = c.getResponseCode();
-                    if (codigo != 206 && !(codigo == 200 && van == 0)) {
+                    if (codigo != 206 && !(codigo == 200 && f.van == 0)) {
                         throw new Fallo("YouTube no dejó bajar el video (error " + codigo + ")", null);
                     }
                     if (codigo == 200) {
-                        total = c.getContentLengthLong();
+                        f.total = c.getContentLengthLong();
                     } else {
                         final String rango = c.getHeaderField("Content-Range");
                         final String n = rango == null ? "" : rango.substring(rango.lastIndexOf('/') + 1);
-                        total = n.matches("\\d+") ? Long.parseLong(n) : -1;
+                        f.total = n.matches("\\d+") ? Long.parseLong(n) : -1;
                     }
-                    final long antes = van;
+                    final long antes = f.van;
                     try (InputStream entrada = c.getInputStream()) {
                         for (int n = entrada.read(b); n >= 0; n = entrada.read(b)) {
                             salida.write(b, 0, n);
-                            van += n;
-                            if (!avance.seguir(total > 0 ? (float) van / total : 0f)) throw new InterruptedIOException();
+                            f.van += n;
+                            if (!avance.seguir(f.total > 0 ? (float) f.van / f.total : 0f)) throw new InterruptedIOException();
                         }
                     }
                     if (codigo == 200) return;
-                    if (van == antes) throw new Fallo("La descarga se cortó", null);
-                    if (total < 0 && van - antes < trozo) return;
+                    if (f.van == antes) throw new Fallo("La descarga se cortó", null);
+                    if (f.total < 0 && f.van - antes < trozo) return;
                 } finally {
                     c.disconnect();
                 }

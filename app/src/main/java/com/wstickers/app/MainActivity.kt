@@ -75,7 +75,6 @@ class MainActivity : ComponentActivity() {
         private set
     var nuevoSticker by mutableStateOf(false)
     var nuevaColeccion by mutableStateOf(false)
-    var elegirSonido by mutableStateOf(false)
     var buscador by mutableStateOf<Buscador?>(null)
         private set
 
@@ -261,7 +260,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun dejarDeAbrir() { abriendo?.cerrar(); abriendo = null }
-    fun descartar() { creando?.cerrar(); creando = null; elegirSonido = false }
+    fun descartar() { creando?.cerrar(); creando = null }
 
     fun guardarEnNuevo(c: Creacion, nombre: String, animado: Boolean) = guardarSticker(c, mas.crear(nombre, ajustes.autor, animado))
 

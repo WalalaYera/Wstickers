@@ -10,3 +10,8 @@ versión de NewPipeExtractor (`gradle :extractor:jar`), reemplazar el jar y revi
 La búsqueda no usa el extractor de NewPipe, porque se salta los Shorts: `YoutubeBusqueda.java` hace la misma consulta que
 la página de YouTube y lee la respuesta. Si deja de mostrar resultados, hay que revisar ese archivo con una respuesta nueva;
 las de las pruebas están en `app/src/test/resources/youtube/` y vienen de NewPipeExtractor (GPL-3.0).
+
+Desde fines de 2026 YouTube niega a ratos (error 403) las direcciones del cliente VISIONOS, que es el que usa NewPipeExtractor
+(TeamNewPipe/NewPipe#13824, yt-dlp/yt-dlp#18323). `YoutubeVideo.bajar` sigue entonces desde donde iba con direcciones nuevas,
+turnando ese cliente con IOS_PRODUCER. Si vuelve a fallar siempre, lo que recomienda yt-dlp es el cliente `tv_samsung`, que
+necesita ejecutar el JavaScript del reproductor.

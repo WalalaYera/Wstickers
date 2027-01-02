@@ -437,11 +437,11 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
         }
         val quedan = if (c.tieneSonido) listOf(DeDonde.VIDEO, DeDonde.OTRO, DeDonde.NADA) else listOf(DeDonde.OTRO, DeDonde.NADA)
         Opciones(quedan.map { when (it) { DeDonde.VIDEO -> "Del video"; DeDonde.OTRO -> if (c.esFoto) "Con sonido" else "Otro audio"; DeDonde.NADA -> "Sin sonido" } }, quedan.indexOf(c.deDonde)) {
-            if (quedan[it] == DeDonde.OTRO && c.otro == null) a.elegirSonido = true else c.usarSonido(quedan[it])
+            if (quedan[it] == DeDonde.OTRO && c.otro == null) a.buscarAudio() else c.usarSonido(quedan[it])
         }
         if (c.deDonde == DeDonde.NADA) Ayuda("Será un sticker normal, sin sonido.")
         if (c.deDonde == DeDonde.OTRO && o != null) {
-            BotonTexto("Cambiar audio") { a.elegirSonido = true }
+            BotonTexto("Cambiar audio") { a.buscarAudio() }
             if (o.trozo.totalMs > 1_000) {
                 Cinta(o.trozo) {
                     val t = o.trozo
@@ -465,22 +465,6 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
             Interruptor("Reproducir al revés", f.reves) { c.efectos = f.copy(reves = it) }
         }
     }
-}
-
-/** De dónde sacar otro audio: del teléfono o de los efectos que trae la app. */
-@Composable
-fun ColumnScope.ElegirSonido(a: MainActivity, c: Creacion) {
-    val context = LocalContext.current
-    val efectos = remember { context.assets.open("sonidos/indice.txt").use { it.readBytes().decodeToString() }.lines().filter { it.isNotBlank() }.map { it.split('|') } }
-    Titulo2("Agregar sonido")
-    Boton("Elegir del teléfono", { a.elegirSonido = false; a.buscarAudio() }, Modifier.fillMaxWidth())
-    Ayuda("Puede ser un audio, o un video para usar su sonido.")
-    Texto("Efectos de sonido", size = 20.sp, fuerte = true)
-    for (fila in efectos.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (e in fila) BotonTexto(e[1], Modifier.weight(1f)) { a.elegirSonido = false; c.ponerAudio(Uri.parse("file:///android_asset/sonidos/${e[0]}.ogg"), e[1]) }
-        if (fila.size == 1) Spacer(Modifier.weight(1f))
-    }
-    BotonTexto("Cerrar") { a.elegirSonido = false }
 }
 
 /* ---------- emojis y guardar ---------- */

@@ -72,7 +72,6 @@ fun App(a: MainActivity, oscuro: Boolean) {
             if (a.nuevaColeccion) Hoja({ a.nuevaColeccion = false }) { NuevaColeccion(a) }
             if (a.nuevoSticker) Hoja({ a.nuevoSticker = false }) { NuevoSticker(a) }
             a.creando?.let { n ->
-                if (a.elegirSonido) Hoja({ a.elegirSonido = false }) { ElegirSonido(a, n) }
                 n.espera?.let { PanelEspera(it, n::cancelar) }
             }
             a.abriendo?.espera?.let { PanelEspera(it, a::dejarDeAbrir) }

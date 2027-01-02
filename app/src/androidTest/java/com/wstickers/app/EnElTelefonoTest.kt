@@ -83,7 +83,7 @@ class EnElTelefonoTest {
         for ((nombre, plan) in mapOf(
             "normal" to PlanDeSonido(u, 1000, 4000), "largo" to PlanDeSonido(archivo("dificil.mp4"), 0, 10_000),
             "efectos" to PlanDeSonido(u, 0, 8000, 150, true, Efectos(5, 80, true, 2)),
-            "app" to PlanDeSonido(Uri.parse("file:///android_asset/sonidos/gong.ogg"), 0, 5000),
+            "app" to PlanDeSonido(Uri.parse("file:///android_asset/paquetes/prueba-con-sonido/gong.opus"), 0, 5000),
         )) {
             val x = preparar(c, plan)
             val f = guardarSonido(x, salida, nombre)
