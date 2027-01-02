@@ -1,6 +1,6 @@
 # Bajar Wstickers
 
-[**Wstickers 0.14 para Android**](https://github.com/WalalaYera/Wstickers/raw/descargas/Wstickers-0.14.apk)
+[**Wstickers 0.15 para Android**](https://github.com/WalalaYera/Wstickers/raw/descargas/Wstickers-0.15.apk)
 
 Ábrelo en el teléfono y acepta instalar apps de origen desconocido si te lo pide. Después se actualiza desde la misma app, en Ajustes, «Actualizar».
 
