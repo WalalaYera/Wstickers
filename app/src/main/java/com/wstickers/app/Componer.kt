@@ -21,7 +21,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-enum class Forma512(val nombre: String) { RECTO("Recto"), REDONDO("Redondo"), CIRCULO("Círculo") }
+enum class Forma512(val nombre: String) { RECTO("Cuadrado"), REDONDO("Redondeado"), CIRCULO("Círculo") }
 
 /** Qué parte de la imagen queda en el cuadrado. [dx] y [dy] corren el centro, en lados del cuadrado. */
 data class Encuadre(val llenar: Boolean = true, val zoom: Float = 1f, val dx: Float = 0f, val dy: Float = 0f, val forma: Forma512 = Forma512.REDONDO) {

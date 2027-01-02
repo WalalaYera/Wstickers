@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.wstickers.youtube.YoutubeBusqueda
 import com.wstickers.youtube.YoutubeBusqueda.Video
 import com.wstickers.youtube.YoutubeVideo
 import java.io.IOException
@@ -41,6 +42,7 @@ class EnlacesTest {
         val solos = listOf(v(137, true, 30), v(247, true, 5), v(136, true, 20), v(135, true, 10))
         assertEquals(listOf("v136+bueno", "v18+null", "v135+bueno"), elegir(listOf(v(18, false, 8)), solos, audios))
         assertEquals("si 720 pesa mucho, baja", "v135+bueno", elegir(emptyList(), listOf(v(136, true, 100), v(135, true, 60)), audios)[0])
+        assertEquals("en los largos basta con 480", "v135+bueno", YoutubeVideo.elegir(emptyList(), listOf(v(136, true, 20), v(135, true, 10)), audios, 300)[0].let { "${it.video}+${it.audio}" })
         assertEquals("sin sonido aparte, el que lo trae dentro", "v18+null", elegir(listOf(v(18, false, 8)), solos, emptyList())[0])
         assertTrue(assertThrows(IOException::class.java) { elegir(emptyList(), listOf(v(135, true, 900)), audios) }.message!!.startsWith("Ese video es demasiado largo"))
         assertEquals("Ese video no se puede bajar", assertThrows(IOException::class.java) { elegir(emptyList(), emptyList(), audios) }.message)
@@ -55,8 +57,8 @@ class EnlacesTest {
     private fun foto(n: String) { regla.waitForIdle(); regla.onAllNodes(isRoot()).onLast().captureRoboImage("build/fotos/$n.png") }
 
     @Test fun `sin un enlace que sirva, lo explica`() {
-        regla.onNodeWithText("Nuevo sticker").performClick(); foto("nuevo")
-        regla.onNodeWithText("Pegar un enlace").performClick(); regla.waitForIdle()
+        regla.onNodeWithText("Crear sticker").performClick(); foto("nuevo")
+        regla.onNodeWithText("Pegar enlace copiado").performClick(); regla.waitForIdle()
         assertEquals("No hay un enlace copiado", a.aviso!!.titulo); foto("pegar")
         a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", "https://example.com/x"))
         a.aviso = null; regla.runOnUiThread { a.pegarEnlace() }
@@ -67,12 +69,29 @@ class EnlacesTest {
         assertEquals("Ahí no hay un video", a.aviso!!.titulo)
     }
 
+    private fun respuesta(n: String) = YoutubeBusqueda.leer(javaClass.getResource("/youtube/$n.json")!!.readText())
+
+    /** Respuestas reales de YouTube (diciembre de 2026, de las pruebas de NewPipeExtractor), recortadas. */
+    @Test fun `lee videos y Shorts de lo que responde YouTube`() {
+        for (n in listOf("todo", "todo-2")) {
+            val p = respuesta(n)
+            val (cortos, largos) = p.videos.partition { it.esShort() }
+            assertTrue("$n: ${cortos.size} Shorts y ${largos.size} videos", cortos.size >= 6 && largos.size >= 2)
+            for (v in p.videos) { assertNotNull(v.enlace, enlaceYoutube(v.enlace)); assertTrue(v.titulo.isNotBlank() && v.titulo != "Short") }
+            assertTrue(cortos.all { it.detalle.isNotBlank() } && largos.all { " · " in it.detalle })
+            assertFalse(p.siguiente.isNullOrEmpty())
+            assertNull(p.corregido)
+        }
+        assertEquals("pewdiepie", respuesta("corregida").corregido)
+        assertThrows(Exception::class.java) { YoutubeBusqueda.leer("{}") }
+    }
+
     @Test fun `el buscador muestra los videos y se cierra`() {
-        regla.onNodeWithText("Nuevo sticker").performClick()
+        regla.onNodeWithText("Crear sticker").performClick()
         regla.onNodeWithText("Buscar en YouTube").performClick(); foto("buscador-vacio")
-        regla.runOnUiThread { a.buscador!!.videos = listOf(
+        regla.runOnUiThread { a.buscador!!.videos = respuesta("todo").videos.take(5) + listOf(
             Video("https://www.youtube.com/watch?v=aaaaaaaaaaa", "Pato bailando cumbia con lentes de sol en la plaza", "Patos de Chile", 75), Video("https://www.youtube.com/watch?v=bbbbbbbbbbb", "Gato que canta", "Gatos", 3725)) }
-        regla.onNodeWithText("1:02:05").assertExists(); foto("buscador")
+        regla.waitForIdle(); assertTrue(regla.onAllNodesWithText("Short").fetchSemanticsNodes().isNotEmpty()); foto("buscador")
         regla.onNodeWithContentDescription("Volver").performClick(); regla.waitForIdle()
         assertNull(a.buscador); regla.onNodeWithText("El pato").assertExists()
     }

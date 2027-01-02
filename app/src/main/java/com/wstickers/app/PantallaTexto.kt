@@ -68,7 +68,7 @@ fun ColumnScope.PonerTexto(c: Creacion) {
             }
             when {
                 escribiendo -> {}
-                f.texto.isBlank() -> Texto("Escribe algo, o sigue sin texto.", size = 16.sp, lineas = 2)
+                f.texto.isBlank() -> Texto("Es opcional: si no quieres texto, toca «Siguiente».", size = 16.sp, lineas = 2)
                 else -> {
                     Opciones(listOf("Letra", "Color", "Borde", "Tamaño"), pestana) { pestana = it }
                     key(pestana) {
@@ -228,7 +228,7 @@ private fun Bordes(c: Creacion) {
     Deslizador("Grosor", (f.grosor * 100).roundToInt(), 20..250, 100, "${(f.grosor * 100).roundToInt()} %", listOf("Fino", "Grueso")) { c.frase = c.frase.copy(grosor = it / 100f) }
     Texto("Color del borde", fuerte = true)
     BotonGris({ c.frase = c.frase.copy(colorBorde = null) }, Forma, Modifier.fillMaxWidth().height(46.dp).semantics { selected = f.colorBorde == null }, f.colorBorde == null, rol = Role.RadioButton) {
-        Texto("El que mejor contraste", if (f.colorBorde == null) col.dos.letra else col.tinta, 16.sp)
+        Texto("Color automático", if (f.colorBorde == null) col.dos.letra else col.tinta, 16.sp)
     }
     Muestras(COLORES_DE_TEXTO, 6, f.colorBorde?.let { Tinta(it) }, "Borde ") { c.frase = c.frase.copy(colorBorde = it.a) }
     AGusto(f.colorBorde ?: COLORES_DE_TEXTO[3].tinta.a, " del borde") { c.frase = c.frase.copy(colorBorde = it) }

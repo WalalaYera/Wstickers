@@ -34,6 +34,9 @@ import org.schabi.newpipe.extractor.stream.VideoStream;
 /** Encuentra y baja un video de YouTube. Con YoutubeBusqueda, es lo único que la app conoce de este módulo. */
 public final class YoutubeVideo {
     private static final int LADO = 720;
+    /** Para los largos: baja en menos de la mitad del tiempo, y un sticker mide 512. */
+    private static final int LADO_LARGO = 480;
+    private static final long LARGO = 90;
     private static final long COMODO = 80L << 20;
     private static final long MAXIMO = 200L << 20;
 
@@ -91,11 +94,12 @@ public final class YoutubeVideo {
     }
 
     /**
-     * Hasta tres formas de bajarlo, de la mejor a la peor. Un sticker mide 512 por lado: más de 720 no se notaría.
+     * Hasta tres formas de bajarlo, de la mejor a la peor. Un sticker mide 512 por lado: más de 720 no se notaría, y en los largos basta con 480.
      * Se prefiere H.264, que todos los Android leen bien, y que no pese demasiado para bajarlo entero.
      */
     public static List<Opcion> elegir(final List<VideoStream> juntos, final List<VideoStream> solos, final List<AudioStream> audios, final long segundos) throws IOException {
         final AudioStream audio = audioDe(audios);
+        final int tope = segundos > LARGO ? LADO_LARGO : LADO;
         final List<VideoStream> todos = new ArrayList<>();
         for (final VideoStream v : juntos) if (sirve(v)) todos.add(v);
         for (final VideoStream v : solos) if (sirve(v)) todos.add(v);
@@ -106,7 +110,7 @@ public final class YoutubeVideo {
                 // Sin su sonido, uno que viene separado vale menos.
                 .thenComparingInt(v -> v.isVideoOnly() && audio == null ? 1 : 0)
                 .thenComparingInt(v -> codec(v))
-                .thenComparingInt(v -> lado(v) <= LADO ? -lado(v) : lado(v))
+                .thenComparingInt(v -> lado(v) <= tope ? -lado(v) : lado(v))
                 .thenComparingInt(v -> v.isVideoOnly() ? 1 : 0)
                 .thenComparingLong(v -> peso(v, segundos)));
         final List<Opcion> salen = new ArrayList<>();

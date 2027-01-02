@@ -40,7 +40,7 @@ class CrearTest {
     private fun llega(u: Uri, tipo: String) = regla.runOnUiThread { a.startActivity(Intent()); org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Intent::class.java, Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, u))) }
 
     @Test fun `de una foto compartida a un paquete`() {
-        regla.onNodeWithText("Nuevo sticker").performClick(); foto("nuevo")
+        regla.onNodeWithText("Crear sticker").performClick(); foto("nuevo")
         regla.onNodeWithText("Cerrar").performClick()
         llega(imagen(), "image/png")
         esperar { a.creando?.muestra != null }
@@ -56,19 +56,19 @@ class CrearTest {
         esperar { c.hayTrazos && c.recorte!!.getPixel(5, 5) == 0 }
         foto("corregir")
         regla.onNodeWithText("Listo").performClick(); foto("sin-fondo")
-        regla.onNodeWithText("Seguir").performClick(); assertEquals(Paso.SONIDO, c.paso); foto("sonido-mudo")
-        regla.onNodeWithText("Otro").performClick(); foto("elegir-sonido")
+        regla.onNodeWithText("Siguiente").performClick(); assertEquals(Paso.SONIDO, c.paso); foto("sonido-mudo")
+        regla.onNodeWithText("Con sonido").performClick(); foto("elegir-sonido")
         regla.onNodeWithText("Cerrar").performClick()
-        regla.onNodeWithText("Seguir").performClick()
+        regla.onNodeWithText("Siguiente").performClick()
         regla.onNodeWithContentDescription("Texto del sticker").performTextInput("¡BUENOS DÍAS GRUPO!"); foto("texto")
-        regla.onNodeWithText("Seguir").performClick()
+        regla.onNodeWithText("Siguiente").performClick()
         esperar { c.listo != null && c.espera == null }
         foto("revisar")
         val d = Webp.datos(c.listo!!.readBytes())!!
         assertEquals("512 512 0", "${d.ancho} ${d.alto} ${d.ms}")
-        regla.onNodeWithText("Guardar en un paquete").performClick(); foto("guardar")
+        regla.onNodeWithText("Elegir paquete").performClick(); foto("guardar")
         regla.onNodeWithContentDescription("Nombre del paquete").performTextInput("Risas")
-        regla.onNodeWithText("Crear y guardar").performScrollTo().performClick()
+        regla.onNodeWithText("Crear paquete y guardar").performScrollTo().performClick()
         esperar { a.creando == null && a.propios.size == 1 }
         foto("propio")
         val p = Paquetes.ofrecidos(a).first { it.propio }
@@ -76,8 +76,8 @@ class CrearTest {
         assertTrue(p.animado && p.stickers.all { s -> Webp.datos(s.abrir(a).use { it.createInputStream().readBytes() })!!.ms > 0 })
         // El diálogo con campos de texto nunca queda quieto en Robolectric: se mira en el emulador.
         regla.onNodeWithContentDescription("¡BUENOS DÍAS GRUPO!").performClick(); foto("sticker-propio")
+        regla.onNodeWithText("Borrar sticker").performScrollTo().performClick()
         regla.onNodeWithText("Borrar").performScrollTo().performClick()
-        regla.onNodeWithText("Sí, borrar este sticker").performScrollTo().performClick()
         esperar { a.propios.single().stickers.isEmpty() }
         assertTrue("vacío no se ofrece a WhatsApp", Paquetes.ofrecidos(a).none { it.propio })
         foto("propio-vacio")
@@ -174,6 +174,6 @@ class CrearTest {
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f)
     fun chica() {
         llega(imagen(), "image/png"); esperar { a.creando?.muestra != null }; foto("chica-encuadrar")
-        regla.onNodeWithText("Seguir").performClick(); regla.onNodeWithText("Seguir").performClick(); foto("chica-texto")
+        regla.onNodeWithText("Siguiente").performClick(); regla.onNodeWithText("Siguiente").performClick(); foto("chica-texto")
     }
 }

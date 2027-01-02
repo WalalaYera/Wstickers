@@ -98,7 +98,7 @@ fun App(a: MainActivity, oscuro: Boolean) {
             a.actualizando?.let { PanelEspera(it, a::dejarDeActualizar) }
             a.porPoner?.let { p ->
                 Hoja({ a.porPoner = null }) {
-                    Titulo2("¿En cuál lo pongo?")
+                    Titulo2("¿A cuál lo agrego?")
                     for (w in a.whatsapps) BotonColor(w.nombre, colores.uno, { a.porPoner = null; a.ponerEn(w, p) }, Modifier.fillMaxWidth())
                     BotonTexto("Cancelar") { a.porPoner = null }
                 }
@@ -125,7 +125,7 @@ private fun ColumnScope.Inicio(a: MainActivity, paquetes: List<Paquete>, ir: (St
         Titulo("Wstickers", Modifier.weight(1f))
         BotonIcono("Ajustes", { ir("ajustes") }) { Engranaje(c.tinta) }
     }
-    Lcd("${paquetes.size} paquetes", "${paquetes.filter { !MisStickers.es(it.id) }.sumOf { it.stickers.size }} stickers")
+    Lcd(if (paquetes.size == 1) "1 paquete" else "${paquetes.size} paquetes", "${paquetes.filter { !MisStickers.es(it.id) }.sumOf { it.stickers.size }} stickers")
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
         for (p in paquetes) Column(
             Modifier.fillMaxWidth().clip(FormaTarjeta).background(c.tarjeta.c).clickable(role = Role.Button) { ir(p.id) }.padding(12.dp),
@@ -133,7 +133,7 @@ private fun ColumnScope.Inicio(a: MainActivity, paquetes: List<Paquete>, ir: (St
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Texto(p.nombre, size = 19.sp, modifier = Modifier.weight(1f), fuerte = true)
-                Texto(if (p.propio) (if (a.enTodos(p)) "En WhatsApp" else if (p.animado) "Con movimiento" else "Fotos") else if (a.enTodos(p)) "En WhatsApp" else if (MisStickers.es(p.id)) "Sin poner" else if (p.conSonido) "Con sonido" else "Incluido", size = 14.sp)
+                Texto(if (p.propio) (if (a.enTodos(p)) "En WhatsApp" else if (p.animado) "Con movimiento" else "Fotos") else if (a.enTodos(p)) "En WhatsApp" else if (MisStickers.es(p.id)) "Falta agregarlo" else "Incluido", size = 14.sp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((i, s) in p.stickers.take(4).withIndex()) Imagen(
@@ -143,26 +143,29 @@ private fun ColumnScope.Inicio(a: MainActivity, paquetes: List<Paquete>, ir: (St
             }
         }
     }
-    BotonColor("Nuevo sticker", c.uno, { a.nuevoSticker = true }, Modifier.fillMaxWidth())
+    BotonColor("Crear sticker", c.uno, { a.nuevoSticker = true }, Modifier.fillMaxWidth())
     Spacer(Modifier.height(2.dp))
 }
 
 @Composable
 private fun ColumnScope.NuevoSticker(a: MainActivity) {
     val c = LocalColores.current
-    Titulo2("Nuevo sticker")
+    Titulo2("Crear sticker")
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BotonColor("Video", c.uno, a::buscarVideo, Modifier.weight(1f))
         BotonColor("Foto", c.uno, a::buscarFoto, Modifier.weight(1f))
     }
     BotonTexto("Buscar en YouTube", a::abrirBuscador)
-    BotonTexto("Pegar un enlace", a::pegarEnlace)
-    Texto("También puedes tocar Compartir en la galería, YouTube, TikTok o Instagram y elegir Wstickers.", size = 16.sp, lineas = 3, alto = 1.25f)
+    BotonTexto("Pegar enlace copiado", a::pegarEnlace)
+    Texto("También puedes tocar Compartir en YouTube, TikTok, Instagram o la galería, y elegir Wstickers.", size = 16.sp, lineas = 3, alto = 1.25f)
     BotonTexto("Abrir un paquete guardado", a::abrirPaquete)
     BotonTexto("Cerrar") { a.nuevoSticker = false }
 }
 
 /* ---------- paquete ---------- */
+
+/** Uno que WhatsApp ya tiene, pero que cambió desde entonces, se actualiza. */
+private fun MainActivity.agregarOActualizar(p: Paquete) = if (whatsapps.any { loTiene(it, p) }) "Actualizar en WhatsApp" else "Agregar a WhatsApp"
 
 private fun MainActivity.enTodos(p: Paquete) = whatsapps.isNotEmpty() && whatsapps.all { tiene(it, p) }
 
@@ -182,10 +185,11 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Imagen(p.rutaIcono, false, 192, Modifier.size(62.dp).clip(Forma).background(c.pozo.c).padding(6.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            Texto((if (p.stickers.size == 1) "1 sticker" else "${p.stickers.size} stickers") + if (p.animado) " con movimiento" else ", solo fotos", fuerte = true, lineas = 2)
+            Texto(if (p.stickers.isEmpty()) "Paquete vacío" else (if (p.stickers.size == 1) "1 sticker" else "${p.stickers.size} stickers") + if (p.animado) " con movimiento" else ", solo fotos", fuerte = true, lineas = 2)
             Texto(
-                if (marcados != null) (if (mio) "Marca los que quieras quitar." else "Marca los que quieras poner.")
-                else if (p.propio) "De ${p.autor}. Toca uno para verlo y cambiarlo." else if (p.conSonido) "Toca uno para oírlo." else "Sin sonido. Toca uno para verlo en grande.",
+                if (p.stickers.isEmpty()) "Agrégale tu primer sticker."
+                else if (marcados != null) (if (mio) "Marca los que quieras quitar." else "Marca los que quieras agregar.")
+                else if (p.propio) "De ${p.autor}. Toca uno para verlo o editarlo." else if (p.conSonido) "Toca uno para escucharlo." else "Sin sonido. Toca uno para verlo en grande.",
                 size = 15.sp, lineas = 2,
             )
         }
@@ -215,9 +219,9 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
     if (p.propio) { AccionesPropias(a, p, volver); return }
     val m = marcados
     if (m != null) {
-        val cuantos = if (m.size == 1) "este" else "${m.size}"
-        if (m.isEmpty()) Lcd(if (mio) "Toca los que quieras quitar" else "Toca uno o más")
-        else BotonColor(if (mio) "Quitar $cuantos" else "Poner $cuantos en WhatsApp", c.uno, {
+        val cuantos = "${m.size}"
+        if (m.isEmpty()) Lcd("Ninguno marcado")
+        else BotonColor(if (mio) "Quitar $cuantos" else "Agregar $cuantos a WhatsApp", c.uno, {
             marcados = null
             if (!mio) a.ponerSueltos(m) else { a.quitar(m); if (m.size == p.stickers.size) volver() }
         }, Modifier.fillMaxWidth())
@@ -227,18 +231,19 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
     if (mio && a.conRelleno(p)) Texto(
         "Tu WhatsApp pide 3 por paquete: mientras tengas menos, verás espacios vacíos al lado.", size = 15.sp, lineas = 4, alto = 1.25f,
     )
-    if (a.whatsapps.isEmpty()) Lcd("No encuentro WhatsApp en este teléfono")
+    if (a.whatsapps.isEmpty()) Lcd("WhatsApp no está instalado")
     // Un WhatsApp sin sonidos agrega el paquete igual, pero mudo: hay que decirlo antes, o parece que la app falla.
     if (p.conSonido) for (w in a.whatsapps.filter { !it.leeSonidos }) {
         if (w.paquete == WhatsApp.BUSINESS) Texto("WhatsApp Business todavía no acepta sonidos: ahí van mudos.", size = 15.sp, lineas = 3, alto = 1.25f)
         else Nota("Tienes ${w.nombre} ${w.version}. Para que suenen necesita la $VERSION_CON_SONIDO o una más nueva.", "Actualizar") { a.tienda(w.paquete) }
     }
-    if (a.enTodos(p)) BotonColor("Ya está. Abrir WhatsApp", c.tres, { a.abrir(a.whatsapps[0]) }, Modifier.fillMaxWidth())
-    else if (mio && a.whatsapps.isNotEmpty()) BotonColor("Poner en WhatsApp", c.uno, { a.poner(p) }, Modifier.fillMaxWidth())
+    if (a.enTodos(p)) Lcd("Ya está en WhatsApp")
+    if (a.enTodos(p)) BotonColor("Abrir WhatsApp", c.tres, { a.abrir(a.whatsapps[0]) }, Modifier.fillMaxWidth())
+    else if (mio && a.whatsapps.isNotEmpty()) BotonColor(a.agregarOActualizar(p), c.uno, { a.poner(p) }, Modifier.fillMaxWidth())
     if (mio) BotonTexto("Quitar stickers") { marcados = emptyList() }
     else {
-        if (!a.enTodos(p)) BotonColor("Elegir cuáles poner", c.uno, { marcados = emptyList() }, Modifier.fillMaxWidth())
-        if (!a.enTodos(p) && a.whatsapps.isNotEmpty()) BotonTexto("Poner los ${p.stickers.size}") { a.poner(p) }
+        if (!a.enTodos(p)) BotonColor("Elegir stickers", c.uno, { marcados = emptyList() }, Modifier.fillMaxWidth())
+        if (!a.enTodos(p) && a.whatsapps.isNotEmpty()) BotonTexto("Agregar los ${p.stickers.size} a WhatsApp") { a.poner(p) }
     }
     Spacer(Modifier.height(2.dp))
 }
@@ -247,16 +252,17 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
 @Composable
 private fun ColumnScope.AccionesPropias(a: MainActivity, p: Paquete, volver: () -> Unit) {
     val c = LocalColores.current
-    if (a.whatsapps.isEmpty()) Lcd("No encuentro WhatsApp en este teléfono")
+    if (a.whatsapps.isEmpty()) Lcd("WhatsApp no está instalado")
     if (a.conRelleno(p)) Texto("Tu WhatsApp pide 3 por paquete: mientras tengas menos, verás espacios vacíos al lado.", size = 15.sp, lineas = 4, alto = 1.25f)
     if (p.conSonido) for (w in a.whatsapps.filter { !it.leeSonidos }) {
         if (w.paquete == WhatsApp.BUSINESS) Texto("WhatsApp Business todavía no acepta sonidos: ahí van mudos.", size = 15.sp, lineas = 3, alto = 1.25f)
         else Nota("Tienes ${w.nombre} ${w.version}. Para que suenen necesita la $VERSION_CON_SONIDO o una más nueva.", "Actualizar") { a.tienda(w.paquete) }
     }
-    if (p.stickers.isEmpty()) { BotonColor("Agregar un sticker", c.uno, { a.nuevoSticker = true }, Modifier.fillMaxWidth()); Spacer(Modifier.height(2.dp)); return }
-    if (a.enTodos(p)) BotonColor("Ya está. Abrir WhatsApp", c.tres, { a.abrir(a.whatsapps[0]) }, Modifier.fillMaxWidth())
-    else if (a.whatsapps.isNotEmpty()) BotonColor("Poner en WhatsApp", c.uno, { a.poner(p) }, Modifier.fillMaxWidth())
-    BotonTexto("Agregar otro sticker") { a.nuevoSticker = true }
+    if (p.stickers.isEmpty()) { BotonColor("Crear sticker", c.uno, { a.nuevoSticker = true }, Modifier.fillMaxWidth()); Spacer(Modifier.height(2.dp)); return }
+    if (a.enTodos(p)) Lcd("Ya está en WhatsApp")
+    if (a.enTodos(p)) BotonColor("Abrir WhatsApp", c.tres, { a.abrir(a.whatsapps[0]) }, Modifier.fillMaxWidth())
+    else if (a.whatsapps.isNotEmpty()) BotonColor(a.agregarOActualizar(p), c.uno, { a.poner(p) }, Modifier.fillMaxWidth())
+    BotonTexto("Crear otro sticker") { a.nuevoSticker = true }
     Spacer(Modifier.height(2.dp))
 }
 
@@ -272,15 +278,15 @@ private fun OpcionesDePaquete(a: MainActivity, p: Paquete, volver: () -> Unit, c
             BotonColor("Borrar", LocalColores.current.uno, { cerrar(); volver(); a.borrarPaquete(p) }, Modifier.fillMaxWidth())
             BotonTexto("Cancelar") { borrar = false }
         } else {
-            Titulo2("Opciones")
+            Titulo2("Editar paquete")
             Texto("Nombre", fuerte = true)
             Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre del paquete", ejemplo = p.nombre) {}
             Texto("Autor", fuerte = true)
             Campo(autor, { autor = it.take(MisPaquetes.LARGO_NOMBRE) }, "Autor", ejemplo = "Wstickers") {}
             BotonColor("Guardar cambios", LocalColores.current.uno, { a.renombrar(p, nombre, autor); cerrar() }, Modifier.fillMaxWidth())
             if (p.stickers.isNotEmpty()) {
-                BotonTexto("Mandar a un amigo") { cerrar(); a.mandar(p) }
-                BotonTexto("Guardar una copia") { cerrar(); a.copiar(p) }
+                BotonTexto("Compartir paquete") { cerrar(); a.mandar(p) }
+                BotonTexto("Guardar en el teléfono") { cerrar(); a.copiar(p) }
             }
             BotonTexto("Borrar paquete") { borrar = true }
             BotonTexto("Cerrar", cerrar)
@@ -299,20 +305,21 @@ private fun StickerPropio(a: MainActivity, p: Paquete, s: Sticker, cerrar: () ->
         s.ruta, true, 512,
         Modifier.align().clip(FormaTarjeta).background(c.pozo.c).clickable(enabled = s.sonido != null) { a.tocar(s) }.semantics { contentDescription = s.nombre }.padding(12.dp),
     )
-    Lcd(if (s.sonido != null) "Toca para oírlo de nuevo" else "Sin sonido", s.emojis.joinToString(" "))
+    Lcd(if (s.sonido != null) "Toca para repetir" else "Sin sonido", s.emojis.joinToString(" "))
     if (emojis) { ElegirEmojis(s.emojis) { a.ponerEmojis(p, s, it) }; BotonTexto("Listo") { emojis = false }; return }
     if (borrar) {
-        BotonColor("Sí, borrar este sticker", c.uno, { cerrar(); a.borrarSticker(p, s) }, Modifier.fillMaxWidth())
-        BotonTexto("No") { borrar = false }
+        Texto("¿Borrar este sticker? No se puede deshacer.", lineas = 2)
+        BotonColor("Borrar", c.uno, { cerrar(); a.borrarSticker(p, s) }, Modifier.fillMaxWidth())
+        BotonTexto("Cancelar") { borrar = false }
         return
     }
     if (p.stickers.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((t, d) in listOf("Antes" to -1, "Después" to 1)) BotonGris({ a.mover(p, s, d) }, Forma, Modifier.weight(1f).height(48.dp)) {
+        for ((t, d) in listOf("‹  Mover antes" to -1, "Mover después  ›" to 1)) BotonGris({ a.mover(p, s, d) }, Forma, Modifier.weight(1f).height(48.dp)) {
             Texto(t, if (i + d in p.stickers.indices) c.tinta else c.rejilla, fuerte = true)
         }
     }
     BotonTexto("Cambiar emojis") { emojis = true }
-    BotonTexto("Borrar") { borrar = true }
+    BotonTexto("Borrar sticker") { borrar = true }
     BotonTexto("Cerrar", cerrar)
 }
 
@@ -342,10 +349,10 @@ private fun StickerGrande(a: MainActivity, s: Sticker, cerrar: () -> Unit) {
             .clickable(enabled = s.sonido != null) { if (a.ajustes.vibrar) vibrar.performHapticFeedback(HapticFeedbackType.LongPress); a.tocar(s) }
             .semantics { contentDescription = s.nombre }.padding(12.dp),
     )
-    Lcd(if (s.sonido != null) "Toca para oírlo de nuevo" else "Sin sonido", s.emojis.joinToString(" "))
+    Lcd(if (s.sonido != null) "Toca para repetir" else "Sin sonido", s.emojis.joinToString(" "))
     val mios = a.mios
     if (mios != null && mios.stickers.any { it.archivo == s.archivo } && a.enTodos(mios)) Texto("Ya está en WhatsApp, en «Mis stickers».", size = 16.sp, lineas = 2)
-    else BotonColor("Poner solo este en WhatsApp", c.uno, { cerrar(); a.ponerSueltos(listOf(s)) }, Modifier.fillMaxWidth())
+    else BotonColor("Agregar a WhatsApp", c.uno, { cerrar(); a.ponerSueltos(listOf(s)) }, Modifier.fillMaxWidth())
     BotonTexto("Cerrar", cerrar)
 }
 
@@ -387,14 +394,14 @@ private fun ColumnScope.PantallaAjustes(a: MainActivity, volver: () -> Unit, ir:
         }
         Tarjeta {
             Interruptor("Vibrar al tocar", x.vibrar) { a.cambiar(x.copy(vibrar = it)) }
-            Interruptor("Emparejar el volumen de lo nuevo", x.parejo) { a.cambiar(x.copy(parejo = it)) }
+            Interruptor("Igualar el volumen de los sonidos", x.parejo) { a.cambiar(x.copy(parejo = it)) }
         }
         Tarjeta {
             Texto("Wstickers ${BuildConfig.VERSION_NAME}", fuerte = true)
             for (w in a.whatsapps) Texto(
                 "${w.nombre} ${w.version}: ${if (w.leeSonidos) "acepta sonido" else "todavía sin sonido"}", size = 15.sp, lineas = 2,
             )
-            BotonTexto("Actualizar", a::actualizar)
+            BotonTexto("Buscar actualización", a::actualizar)
             BotonTexto("Informe de WhatsApp") { ir("informe") }
             BotonTexto("Licencias") { ir("licencias") }
         }
@@ -441,7 +448,7 @@ private fun Interruptor(texto: String, si: Boolean, cambiar: (Boolean) -> Unit) 
 }
 
 @Composable
-fun Cabecera(titulo: String, volver: () -> Unit) {
+fun Cabecera(titulo: String, volver: () -> Unit, derecha: String = "") {
     val c = LocalColores.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BotonIcono("Volver", volver) {
@@ -452,6 +459,7 @@ fun Cabecera(titulo: String, volver: () -> Unit) {
             }
         }
         Titulo2(titulo, Modifier.weight(1f))
+        if (derecha.isNotEmpty()) Texto(derecha, size = 16.sp)
     }
 }
 

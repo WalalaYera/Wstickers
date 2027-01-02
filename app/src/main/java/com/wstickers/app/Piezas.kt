@@ -177,7 +177,7 @@ fun BotonColor(
     ) {
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             icono?.invoke(color.letra)
-            Texto(texto, color.letra, 20.sp, fuerte = true)
+            if (texto.isNotEmpty()) Texto(texto, color.letra, 20.sp, fuerte = true)
         }
     }
 }

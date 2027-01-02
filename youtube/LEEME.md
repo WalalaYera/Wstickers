@@ -6,3 +6,7 @@
 
 Viene de Womitas, donde solo traía el audio. Si YouTube deja de funcionar, casi siempre basta con compilar la última
 versión de NewPipeExtractor (`gradle :extractor:jar`), reemplazar el jar y revisar las versiones de `build.gradle.kts`.
+
+La búsqueda no usa el extractor de NewPipe, porque se salta los Shorts: `YoutubeBusqueda.java` hace la misma consulta que
+la página de YouTube y lee la respuesta. Si deja de mostrar resultados, hay que revisar ese archivo con una respuesta nueva;
+las de las pruebas están en `app/src/test/resources/youtube/` y vienen de NewPipeExtractor (GPL-3.0).

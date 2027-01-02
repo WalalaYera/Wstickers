@@ -71,7 +71,7 @@ class Paquete(
 
 /** Los paquetes que vienen con la app. Al cambiar el contenido de uno hay que subir su versión, o WhatsApp no lo actualiza. */
 object Paquetes {
-    private val INCLUIDOS = listOf("el-pato" to "2", "el-pato-y-sus-amigos" to "2", "prueba-con-sonido" to "1")
+    private val INCLUIDOS = listOf("el-pato" to "2", "el-pato-y-sus-amigos" to "2", "prueba-con-sonido" to "2")
 
     @Volatile private var leidos: List<Paquete>? = null
 

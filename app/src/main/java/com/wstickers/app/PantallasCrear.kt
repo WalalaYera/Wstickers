@@ -65,7 +65,8 @@ fun ColumnScope.PantallaCrear(a: MainActivity, c: Creacion) {
     var salir by remember { mutableStateOf(false) }
     val atras = { if (!c.volver()) salir = true }
     BackHandler(onBack = atras)
-    Cabecera(c.paso.titulo, atras)
+    val pasos = Paso.entries.filter { it != Paso.CORREGIR && (it != Paso.RECORTAR || !c.esFoto) }
+    Cabecera(c.paso.titulo, atras, if (c.paso in pasos) "${pasos.indexOf(c.paso) + 1} de ${pasos.size}" else "")
     when (c.paso) {
         Paso.RECORTAR -> Recortar(c)
         Paso.ENCUADRAR -> Encuadrar(c)
@@ -106,7 +107,7 @@ private fun ColumnScope.Cuerpo(contenido: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp), content = contenido)
 
 @Composable
-fun Seguir(texto: String = "Seguir", alTocar: () -> Unit) =
+fun Seguir(texto: String = "Siguiente", alTocar: () -> Unit) =
     BotonColor(texto, LocalColores.current.uno, alTocar, Modifier.fillMaxWidth().padding(bottom = 6.dp))
 
 /* ---------- recortar ---------- */
@@ -133,7 +134,7 @@ private fun ColumnScope.Recortar(c: Creacion) {
         val largos = listOf(3_000L, 6_000L, 10_000L)
         Opciones(listOf("3 s", "6 s", "10 s"), largos.indexOf(t.ms), Modifier.padding(bottom = 4.dp)) { t.largo(largos[it]) }
         Texto(
-            when { t.ms > 6_500 -> "Hasta 10 segundos. Entre más largo, menos nítido, porque WhatsApp acepta 500 KB."; t.ms > 3_500 -> "Buen equilibrio: hasta unos 6 segundos la imagen se ve bien."; else -> "Corto y nítido." },
+            when { t.ms > 6_500 -> "Entre más largo, menos nítido: WhatsApp acepta hasta 10 segundos y 500 KB."; t.ms > 3_500 -> "Buen equilibrio entre largo y nitidez."; else -> "Corto y nítido." },
             size = 16.sp, lineas = 3, alto = 1.25f,
         )
     }
@@ -285,10 +286,10 @@ private fun ColumnScope.Encuadrar(c: Creacion) {
                     }
                 }.semantics { contentDescription = "Vista previa" },
         ) { VistaPrevia(c) }
-        Opciones(listOf("Sin fondo", "Con fondo"), if (c.silueta) 0 else 1, Modifier.padding(bottom = 4.dp)) { c.conSilueta(it == 0) }
+        Opciones(listOf("Con fondo", "Sin fondo"), if (c.silueta) 1 else 0, Modifier.padding(bottom = 4.dp)) { c.conSilueta(it == 1) }
         if (c.silueta) {
             Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
-                if (c.esFoto) BotonGris({ c.irA(Paso.CORREGIR) }, Forma, Modifier.weight(1f).height(48.dp)) { Texto("Corregir con el dedo", size = 16.sp) }
+                if (c.esFoto) BotonGris({ c.irA(Paso.CORREGIR) }, Forma, Modifier.weight(1f).height(48.dp)) { Texto("Corregir recorte", size = 16.sp) }
                 BotonGris(c::centrarSilueta, Forma, Modifier.weight(1f).height(48.dp)) { Texto("Centrar", size = 16.sp) }
             }
             Texto(
@@ -298,12 +299,12 @@ private fun ColumnScope.Encuadrar(c: Creacion) {
             )
         } else {
             val e = c.encuadre
-            Opciones(listOf("Llenar", if (c.esFoto) "Foto completa" else "Video completo"), if (e.llenar) 0 else 1, Modifier.padding(bottom = 4.dp)) {
+            Opciones(listOf("Llenar todo", if (c.esFoto) "Foto completa" else "Video completo"), if (e.llenar) 0 else 1, Modifier.padding(bottom = 4.dp)) {
                 c.encuadrar(e.copy(llenar = it == 0, zoom = 1f, dx = 0f, dy = 0f))
             }
             Opciones(Forma512.entries.map { it.nombre }, e.forma.ordinal, Modifier.padding(bottom = 4.dp)) { c.encuadrar(e.copy(forma = Forma512.entries[it])) }
         }
-        Texto("Mueve con un dedo y acerca con dos.", size = 16.sp, lineas = 2)
+        Texto("Arrastra con un dedo para mover y con dos para acercar.", size = 16.sp, lineas = 2)
     }
     Seguir { if (c.aLaVista != null) c.seguir() }
 }
@@ -394,12 +395,12 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
             }
         }
         val quedan = if (c.tieneSonido) listOf(DeDonde.VIDEO, DeDonde.OTRO, DeDonde.NADA) else listOf(DeDonde.OTRO, DeDonde.NADA)
-        Opciones(quedan.map { when (it) { DeDonde.VIDEO -> "Del video"; DeDonde.OTRO -> "Otro"; DeDonde.NADA -> "Mudo" } }, quedan.indexOf(c.deDonde), Modifier.padding(bottom = 4.dp)) {
+        Opciones(quedan.map { when (it) { DeDonde.VIDEO -> "Del video"; DeDonde.OTRO -> if (c.esFoto) "Con sonido" else "Otro audio"; DeDonde.NADA -> "Sin sonido" } }, quedan.indexOf(c.deDonde), Modifier.padding(bottom = 4.dp)) {
             if (quedan[it] == DeDonde.OTRO && c.otro == null) a.elegirSonido = true else c.usarSonido(quedan[it])
         }
-        if (c.deDonde == DeDonde.NADA) Texto("Queda como un sticker de siempre, sin sonido.", size = 16.sp, lineas = 2)
+        if (c.deDonde == DeDonde.NADA) Texto("Será un sticker normal, sin sonido.", size = 16.sp, lineas = 2)
         if (c.deDonde == DeDonde.OTRO && o != null) {
-            BotonTexto("Cambiar el audio") { a.elegirSonido = true }
+            BotonTexto("Cambiar audio") { a.elegirSonido = true }
             if (o.trozo.totalMs > 1_000) {
                 Cinta(o.trozo) {
                     val t = o.trozo
@@ -419,15 +420,15 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
             Deslizador("Volumen", c.volumen, 0..200, 100, "${c.volumen} %", listOf("0", "100", "200")) { c.volumen = it }
             Deslizador("Tono", f.tono, -12..12, 0, if (f.tono == 0) "Normal" else if (f.tono > 0) "+${f.tono}" else "−${-f.tono}", listOf("Grave", "Agudo")) { c.efectos = f.copy(tono = it) }
             Deslizador("Velocidad", f.velocidad, 50..200, 100, if (f.velocidad == 100) "Normal" else "${f.velocidad / 100},${"%02d".format(f.velocidad % 100)}×", listOf("Lento", "Rápido")) { c.efectos = f.copy(velocidad = it) }
-            Opciones(listOf("Sin eco", "Poco eco", "Mucho"), f.eco, Modifier.padding(bottom = 4.dp)) { c.efectos = f.copy(eco = it) }
+            Opciones(listOf("Sin eco", "Poco eco", "Mucho eco"), f.eco, Modifier.padding(bottom = 4.dp)) { c.efectos = f.copy(eco = it) }
             BotonGris({ c.efectos = f.copy(reves = !f.reves) }, Forma, Modifier.fillMaxWidth().height(48.dp).padding(bottom = 4.dp).semantics { selected = f.reves }, encendido = f.reves) {
-                Texto("Al revés", if (f.reves) col.dos.letra else col.tinta)
+                Texto("Reproducir al revés", if (f.reves) col.dos.letra else col.tinta)
             }
         }
     }
     Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
-        if (c.deDonde != DeDonde.NADA) BotonColor(if (c.sonando) "Parar" else "Oír", col.dos, c::oir, Modifier.weight(1f))
-        BotonColor("Seguir", col.uno, c::seguir, Modifier.weight(1.4f))
+        if (c.deDonde != DeDonde.NADA) BotonColor(if (c.sonando) "Detener" else "Escuchar", col.dos, c::oir, Modifier.weight(1f))
+        BotonColor("Siguiente", col.uno, c::seguir, Modifier.weight(1.4f))
     }
 }
 
@@ -436,9 +437,9 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
 fun ColumnScope.ElegirSonido(a: MainActivity, c: Creacion) {
     val context = LocalContext.current
     val efectos = remember { context.assets.open("sonidos/indice.txt").use { it.readBytes().decodeToString() }.lines().filter { it.isNotBlank() }.map { it.split('|') } }
-    Titulo2("Otro audio")
-    BotonColor("Del teléfono", LocalColores.current.uno, { a.elegirSonido = false; a.buscarAudio() }, Modifier.fillMaxWidth())
-    Texto("Sirve un audio, o un video para usar su sonido.", size = 15.sp, lineas = 2)
+    Titulo2("Agregar sonido")
+    BotonColor("Elegir del teléfono", LocalColores.current.uno, { a.elegirSonido = false; a.buscarAudio() }, Modifier.fillMaxWidth())
+    Texto("Puede ser un audio, o un video para usar su sonido.", size = 15.sp, lineas = 2)
     Texto("Efectos de sonido", fuerte = true)
     for (fila in efectos.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (e in fila) BotonGris(
@@ -464,12 +465,12 @@ private fun ColumnScope.Revisar(c: Creacion) {
                 .clickable(role = Role.Button) { if (listo != null && c.deDonde != DeDonde.NADA) c.oir() }.semantics { contentDescription = "Así queda el sticker" }.padding(10.dp),
         ) { if (listo != null) Imagen(listo.path, true, 512, Modifier.fillMaxSize()) }
         val tope = if (c.esFoto) 100 else 500
-        Lcd(if (c.deDonde == DeDonde.NADA) "Sin sonido" else "Toca para oírlo", if (listo != null) "${c.pesoKb.roundToInt()} de $tope KB" else "")
+        Lcd(if (c.deDonde == DeDonde.NADA) "Sin sonido" else "Toca para escucharlo", if (listo != null) "${c.pesoKb.roundToInt()} de $tope KB" else "")
         if (!c.esFoto) Opciones(Reparto.entries.map { it.nombre }, c.reparto.ordinal, Modifier.padding(bottom = 4.dp)) { c.repartir(Reparto.entries[it]) }
         Texto("Emojis", fuerte = true)
         ElegirEmojis(c.emojis) { c.emojis = it }
     }
-    if (listo != null) Seguir("Guardar en un paquete") { c.irA(Paso.GUARDAR) } else Seguir("Armar el sticker") { c.irA(Paso.REVISAR) }
+    if (listo != null) Seguir("Elegir paquete") { c.irA(Paso.GUARDAR) } else Seguir("Crear sticker") { c.irA(Paso.REVISAR) }
 }
 
 /** De 1 a 3: WhatsApp los exige y los usa para buscar. */
@@ -501,8 +502,8 @@ private fun ColumnScope.Guardar(a: MainActivity, c: Creacion) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Imagen(listo.path, true, 192, Modifier.size(84.dp).clip(Forma).background(col.pozo.c).padding(6.dp))
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Texto(if (c.esFoto) "Es una foto" else "Tiene movimiento", fuerte = true)
-                Texto(if (c.esFoto) "Cabe en un paquete de fotos o en uno con movimiento." else "Va en un paquete con movimiento.", size = 15.sp, lineas = 3, alto = 1.2f)
+                Texto(if (c.esFoto) "Sticker de foto" else "Sticker con movimiento", fuerte = true)
+                Texto(if (a.propios.isEmpty()) "Ponle nombre a tu primer paquete para guardarlo." else "Toca un paquete para guardarlo ahí, o crea uno nuevo.", size = 15.sp, lineas = 3, alto = 1.2f)
             }
         }
         for (p in a.propios) {
@@ -526,8 +527,8 @@ private fun ColumnScope.Guardar(a: MainActivity, c: Creacion) {
                 Opciones(listOf("Con movimiento", "Solo fotos"), if (fotos) 1 else 0, Modifier.padding(bottom = 4.dp)) { fotos = it == 1 }
                 Texto(if (fotos) "Aquí no podrás agregar videos: WhatsApp no deja mezclar." else "Aquí podrás juntar fotos y videos.", size = 15.sp, lineas = 3, alto = 1.2f)
             }
-            BotonColor("Crear y guardar", col.uno, { a.guardarEnNuevo(c, nombre.trim().ifEmpty { "Mi paquete" }, !(c.esFoto && fotos)) }, Modifier.fillMaxWidth().padding(bottom = 4.dp))
-        } else BotonTexto("Paquete nuevo") { nuevo = true }
+            BotonColor("Crear paquete y guardar", col.uno, { a.guardarEnNuevo(c, nombre.trim().ifEmpty { "Mi paquete" }, !(c.esFoto && fotos)) }, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+        } else BotonTexto("Crear paquete nuevo") { nuevo = true }
     }
 }
 

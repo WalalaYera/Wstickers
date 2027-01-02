@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.core.content.FileProvider
+import com.wstickers.youtube.YoutubeBusqueda
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,10 @@ class MainActivity : ComponentActivity() {
     var buscador by mutableStateOf<Buscador?>(null)
         private set
 
+    /** Lo último que se buscó en YouTube. Se queda en el teléfono. */
+    var recientes by mutableStateOf(emptyList<String>())
+        private set
+
     /** La pantalla a la que hay que ir después de guardar o abrir un paquete. */
     var irAPaquete by mutableStateOf<String?>(null)
     private var porCopiar: Paquete? = null
@@ -87,7 +92,7 @@ class MainActivity : ComponentActivity() {
     private val guardarCopia = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         val p = porCopiar ?: return@registerForActivityResult
         if (u != null) enFondo({ (contentResolver.openOutputStream(u) ?: throw IOException("No se pudo guardar ahí")).use { mas.exportar(p, it) } }) {
-            aviso = Aviso("Copia guardada", "Para recuperarla, toca «Nuevo sticker» y «Abrir un paquete guardado».")
+            aviso = Aviso("Copia guardada", "Para recuperarla, toca «Crear sticker» y «Abrir un paquete guardado».")
         }
     }
 
@@ -122,8 +127,8 @@ class MainActivity : ComponentActivity() {
             "Para usarlo, abre un chat, toca el botón de stickers y busca el paquete «${p.nombre}» en la fila de iconos.", "Abrir WhatsApp",
         ) { abrir(whatsapp) }
         else Aviso(
-            "WhatsApp no lo puso",
-            (error?.let { "Esto respondió: $it\n\n" } ?: "Si cancelaste, cierra esto. Si no, ") +
+            "No se agregó a WhatsApp",
+            (error?.let { "Esto respondió: $it\n\n" } ?: "Si cancelaste, no pasa nada. Si no, ") +
                 (if (error == null) "copia" else "Copia") + " el informe y pégalo en el chat del proyecto: muestra en qué paso falló.",
             "Copiar informe", if (p.corto && !mis.rellena(w)) "Completar con espacios vacíos" else if (MisStickers.es(id)) "Probar como paquete nuevo" else null,
             { if (p.corto && !mis.rellena(w)) conVacios(whatsapp, p) else { mis.empezarDeNuevo(); mios = mis.paquete(); mios?.let { ponerEn(whatsapp, it) } } },
@@ -141,6 +146,7 @@ class MainActivity : ComponentActivity() {
         ajustes = guardados.leer()
         mios = mis.paquete()
         propios = mas.todos()
+        recientes = guardados.busquedas()
         File(cacheDir, "creando").deleteRecursively()
         if (savedInstanceState == null) recibir(intent)
         setContent {
@@ -186,7 +192,7 @@ class MainActivity : ComponentActivity() {
 
     /** Trae el video de un enlace. Si no se puede, ofrece la otra salida: bajarlo aparte y elegirlo del teléfono. */
     fun traer(enlace: String) {
-        abrir({ m -> Aviso("No se pudo traer", "$m.\n\nSi ya lo tienes en el teléfono, elígelo desde ahí.", "Probar otra vez", "Elegir del teléfono", ::buscarVideo) { traer(enlace) } }) { c, listo ->
+        abrir({ m -> Aviso("No se pudo bajar", "$m.\n\nSi ya lo tienes en el teléfono, elígelo desde ahí.", "Intentar de nuevo", "Elegir del teléfono", ::buscarVideo) { traer(enlace) } }) { c, listo ->
             c.abrirEnlace(enlace, listo)
         }
     }
@@ -209,13 +215,22 @@ class MainActivity : ComponentActivity() {
     fun cerrarBuscador() { buscador?.trabajo?.cancel(); buscador = null }
 
     /** Un enlace escrito en el buscador se trae directo. */
-    fun buscar(texto: String) {
+    fun buscar(texto: String, tipo: YoutubeBusqueda.Tipo = YoutubeBusqueda.Tipo.TODO) {
         enlaceDeVideo(texto)?.let { traer(it); return }
-        if ("://" in texto) { aviso = Aviso("No conozco ese enlace", "Sirven los de videos de YouTube, TikTok e Instagram."); return }
+        if ("://" in texto) { aviso = Aviso("Ese enlace no sirve", "Sirven los de videos de YouTube, TikTok e Instagram."); return }
         if (texto.isBlank()) return
         buscador?.trabajo?.cancel()
-        buscador = Buscador(texto.trim())
+        buscador = Buscador(texto.trim(), tipo)
+        recientes = (listOf(texto.trim()) + recientes).distinctBy { it.lowercase() }.take(8)
+        guardados.guardarBusquedas(recientes)
         masVideos()
+    }
+
+    /** Cambia entre todo, Shorts y videos, y busca de nuevo si ya hay algo escrito. */
+    fun filtrarBusqueda(texto: String, tipo: YoutubeBusqueda.Tipo) {
+        if (texto.isNotBlank() && "://" !in texto) { buscar(texto, tipo); return }
+        buscador?.trabajo?.cancel()
+        buscador = Buscador("", tipo)
     }
 
     fun masVideos() {
@@ -226,6 +241,7 @@ class MainActivity : ComponentActivity() {
         b.trabajo = tareas.launch {
             try {
                 val nuevos = withContext(Dispatchers.IO) { b.busqueda.mas() }
+                b.corregido = b.busqueda.corregido()
                 b.videos = (b.videos + nuevos).distinctBy { it.enlace }
             } catch (e: IOException) {
                 b.fallo = e.message
@@ -346,8 +362,11 @@ class MainActivity : ComponentActivity() {
         agregados = whatsapps.associate { w -> w.paquete to Paquetes.ofrecidos(this, w.paquete).filter { w.yaTiene(this, it) }.map { it.id }.toSet() }
     }
 
+    fun loTiene(w: WhatsApp, p: Paquete) = p.id in agregados[w.paquete].orEmpty()
+
+    /** Lo tiene, y tal como está ahora. */
     fun tiene(w: WhatsApp, p: Paquete) =
-        p.id in agregados[w.paquete].orEmpty() && ((!MisStickers.es(p.id) && !p.propio) || mis.alDia(w.paquete, p))
+        loTiene(w, p) && ((!MisStickers.es(p.id) && !p.propio) || mis.alDia(w.paquete, p))
 
     /** Algún WhatsApp de este teléfono pide 3 por paquete y a [p] le faltan. */
     fun conRelleno(p: Paquete) = p.corto && whatsapps.any { mis.rellena(it.paquete) }
@@ -365,7 +384,7 @@ class MainActivity : ComponentActivity() {
     fun quitar(lista: List<Sticker>) { mis.quitar(lista); mios = mis.paquete(); revisarWhatsApp() }
 
     fun poner(p: Paquete) = when (whatsapps.size) {
-        0 -> aviso = Aviso("No encuentro WhatsApp", "Instálalo en este teléfono y prueba de nuevo.")
+        0 -> aviso = Aviso("WhatsApp no está instalado", "Instálalo en este teléfono y prueba de nuevo.")
         1 -> ponerEn(whatsapps[0], p)
         else -> porPoner = p
     }
@@ -398,7 +417,7 @@ class MainActivity : ComponentActivity() {
                 start()
             }
         } catch (_: Exception) {
-            aviso = Aviso("No se pudo oír aquí", "Tu teléfono no abrió este sonido en la app. En WhatsApp puede sonar igual.")
+            aviso = Aviso("No se pudo reproducir aquí", "Tu teléfono no abrió este sonido en la app. En WhatsApp puede sonar igual.")
             null
         }
     }

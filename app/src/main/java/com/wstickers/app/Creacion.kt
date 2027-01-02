@@ -27,7 +27,7 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 enum class Paso(val titulo: String) {
-    RECORTAR("Recortar"), ENCUADRAR("Encuadrar"), CORREGIR("Corregir"), SONIDO("Sonido"), TEXTO("Texto"), REVISAR("Así queda"), GUARDAR("Guardar en")
+    RECORTAR("Elige el momento"), ENCUADRAR("Encuadre"), CORREGIR("Corregir recorte"), SONIDO("Sonido"), TEXTO("Texto"), REVISAR("Así queda"), GUARDAR("Elige un paquete")
 }
 
 /** Un trozo de algo que dura [totalMs]: nunca más de lo que acepta WhatsApp ni menos de [minimo]. */
@@ -174,7 +174,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
     /** Trae un video de YouTube, TikTok o Instagram y lo abre. */
     fun abrirEnlace(enlace: String, alTerminar: () -> Unit) = trabajar("Buscando en ${sitioDe(enlace)}") {
         val yo = vuelta
-        val v = leyendo { traerVideo(context, enlace, carpeta) { p -> (yo == vuelta).also { if (it) espera = Espera("Trayendo de ${sitioDe(enlace)}", p) } } }
+        val v = leyendo { traerVideo(context, enlace, carpeta) { p -> (yo == vuelta).also { if (it) espera = Espera("Bajando de ${sitioDe(enlace)}", p) } } }
         titulo = v.titulo
         ponerVideo(v.video.uri(), v.sonido?.uri())
         alTerminar()
@@ -377,7 +377,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
                 delay(x.size / 48L + 150)
                 if (pista === t) callar()
             } catch (e: IOException) {
-                alFallar(e.message ?: "No se pudo oír")
+                alFallar(e.message ?: "No se pudo reproducir")
             } catch (_: IllegalStateException) {
                 alFallar("El teléfono no pudo reproducir ese sonido")
             } catch (_: UnsupportedOperationException) {
@@ -398,7 +398,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         val clave = listOf(if (esFoto) 0L to 0L else trozo.inicio to trozo.fin, encuadre, silueta, trazos, frases, reparto, p)
         if (clave == hechoCon && listo != null) return
         listo = null
-        trabajar("Armando el sticker") {
+        trabajar("Creando el sticker") {
             val webp = if (esFoto) {
                 val b = aLaVista ?: throw IOException("Falta la foto")
                 withContext(Dispatchers.Default) { Webp.fija(Compositor(context, encuadre, frases, silueta).componer(b, ancho, alto)) }
