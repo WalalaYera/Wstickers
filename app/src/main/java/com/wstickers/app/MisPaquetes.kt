@@ -43,7 +43,7 @@ class MisPaquetes(private val context: Context) {
 
     /** Guarda un sticker terminado. Devuelve false, sin cambiar nada, si el paquete está lleno. */
     fun agregar(id: String, webp: ByteArray, sonido: File?, nombre: String, emojis: List<String>): Boolean = synchronized(MisPaquetes) {
-        val p = buscar(id) ?: throw IOException("Ese paquete ya no existe")
+        val p = buscar(id) ?: throw IOException("Esa colección ya no existe")
         if (p.stickers.size >= MisStickers.MAXIMO) return false
         val dir = File(raiz, id)
         val base = "s-" + System.currentTimeMillis().toString(36)
@@ -81,7 +81,7 @@ class MisPaquetes(private val context: Context) {
         val dir = File(raiz, id).apply { mkdirs() }
         // Aparte y renombrado: si el teléfono se apaga a medias, queda la lista anterior.
         val aparte = File(dir, "paquete.json.tmp").apply { writeText(o.toString()) }
-        if (!aparte.renameTo(File(dir, "paquete.json"))) throw IOException("No se pudo guardar el paquete")
+        if (!aparte.renameTo(File(dir, "paquete.json"))) throw IOException("No se pudo guardar la colección")
     }
 
     private fun leer(dir: File): Paquete {
@@ -103,7 +103,7 @@ class MisPaquetes(private val context: Context) {
 
     /** Abre un paquete guardado. Viene de afuera: se revisa todo antes de guardar algo, porque un archivo malo hace que WhatsApp rechace el resto. */
     fun importar(entrada: InputStream): String {
-        val malo = "Ese archivo no es un paquete de Wstickers"
+        val malo = "Ese archivo no es una colección de Wstickers"
         val archivos = HashMap<String, ByteArray>()
         try {
             ZipInputStream(entrada).use { z ->
@@ -131,7 +131,7 @@ class MisPaquetes(private val context: Context) {
                     if (!sirve) throw IOException("Uno de los sonidos del archivo está dañado")
                 }
             }
-            val id = crear(o.getString("nombre").trim().take(LARGO_NOMBRE).ifEmpty { "Paquete" }, o.optString("autor").trim().take(LARGO_NOMBRE), animado)
+            val id = crear(o.getString("nombre").trim().take(LARGO_NOMBRE).ifEmpty { "Mi colección" }, o.optString("autor").trim().take(LARGO_NOMBRE), animado)
             val dir = File(raiz, id)
             try {
                 for (s in lista) {

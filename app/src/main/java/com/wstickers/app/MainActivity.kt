@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
     var abriendo by mutableStateOf<Creacion?>(null)
         private set
     var nuevoSticker by mutableStateOf(false)
+    var nuevaColeccion by mutableStateOf(false)
     var elegirSonido by mutableStateOf(false)
     var buscador by mutableStateOf<Buscador?>(null)
         private set
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
     private val guardarCopia = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         val p = porCopiar ?: return@registerForActivityResult
         if (u != null) enFondo({ (contentResolver.openOutputStream(u) ?: throw IOException("No se pudo guardar ahí")).use { mas.exportar(p, it) } }) {
-            aviso = Aviso("Copia guardada", "Para recuperarla, baja en el inicio hasta «Abrir un paquete guardado».")
+            aviso = Aviso("Copia guardada", "Para recuperarla, baja en el inicio hasta «Abrir una colección guardada».")
         }
     }
 
@@ -124,13 +125,13 @@ class MainActivity : ComponentActivity() {
         Registro.anotar(this, "Después: $id lo tiene = ${whatsapp.consultar(this, p)}")
         aviso = if (acepto && quedo) Aviso(
             "Listo, ya está en WhatsApp",
-            "Para usarlo, abre un chat, toca el botón de stickers y busca el paquete «${p.nombre}» en la fila de iconos.", "Abrir WhatsApp",
+            "Para usarlo, abre un chat, toca el botón de stickers y busca la colección «${p.nombre}» en la fila de iconos.", "Abrir WhatsApp",
         ) { abrir(whatsapp) }
         else Aviso(
             "No se agregó a WhatsApp",
             (error?.let { "Esto respondió: $it\n\n" } ?: "Si cancelaste, no pasa nada. Si no, ") +
                 (if (error == null) "copia" else "Copia") + " el informe y pégalo en el chat del proyecto: muestra en qué paso falló.",
-            "Copiar informe", if (p.corto && !mis.rellena(w)) "Completar con espacios vacíos" else if (MisStickers.es(id)) "Probar como paquete nuevo" else null,
+            "Copiar informe", if (p.corto && !mis.rellena(w)) "Completar con espacios vacíos" else if (MisStickers.es(id)) "Probar como colección nueva" else null,
             { if (p.corto && !mis.rellena(w)) conVacios(whatsapp, p) else { mis.empezarDeNuevo(); mios = mis.paquete(); mios?.let { ponerEn(whatsapp, it) } } },
         ) { copiarInforme() }
     }
@@ -268,9 +269,9 @@ class MainActivity : ComponentActivity() {
         val webp = c.listo ?: return
         c.callar()
         enFondo({
-            val p = mas.buscar(id) ?: throw IOException("Ese paquete ya no existe")
+            val p = mas.buscar(id) ?: throw IOException("Esa colección ya no existe")
             val bytes = webp.readBytes().let { if (c.esFoto && p.animado) Webp.quietaPeroAnimada(it) else it }
-            if (!mas.agregar(id, bytes, c.sonidoListo, c.frases.joinToString(" ") { it.texto.trim() }.replace('\n', ' ').trim().ifEmpty { c.titulo.take(40).trim() }.ifEmpty { "Sticker ${p.stickers.size + 1}" }, c.emojis)) throw IOException("Ese paquete ya tiene 30 stickers")
+            if (!mas.agregar(id, bytes, c.sonidoListo, c.frases.joinToString(" ") { it.texto.trim() }.replace('\n', ' ').trim().ifEmpty { c.titulo.take(40).trim() }.ifEmpty { "Sticker ${p.stickers.size + 1}" }, c.emojis)) throw IOException("Esa colección ya tiene 30 stickers")
         }) { descartar(); cerrarBuscador(); releer(); irAPaquete = id }
     }
 
@@ -325,6 +326,13 @@ class MainActivity : ComponentActivity() {
 
     /* ---------- los paquetes propios ---------- */
 
+    /** Parte vacía. Queda con movimiento porque así acepta fotos y videos: las fotos se adaptan, los videos no. */
+    fun crearColeccion(nombre: String) {
+        nuevaColeccion = false
+        var id = ""
+        enFondo({ id = mas.crear(nombre.trim().ifEmpty { "Mi colección" }, ajustes.autor, true) }) { releer(); irAPaquete = id }
+    }
+
     fun renombrar(p: Paquete, nombre: String, autor: String) {
         mas.renombrar(p, nombre.trim().ifEmpty { p.nombre }, autor.trim())
         if (autor.isNotBlank()) cambiar(ajustes.copy(autor = autor.trim()))
@@ -353,7 +361,7 @@ class MainActivity : ComponentActivity() {
         enFondo({ id = (contentResolver.openInputStream(u) ?: throw IOException("No se pudo abrir ese archivo")).use(mas::importar) }) { releer(); irAPaquete = id }
     }
 
-    private fun archivoDe(p: Paquete) = p.nombre.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "Paquete" } + ".wstickers"
+    private fun archivoDe(p: Paquete) = p.nombre.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "Coleccion" } + ".wstickers"
 
     fun cambiar(a: Ajustes) { ajustes = a; guardados.guardar(a) }
 
@@ -374,7 +382,7 @@ class MainActivity : ComponentActivity() {
     /** Suma los elegidos a «Mis stickers» y se lo pasa a WhatsApp. */
     fun ponerSueltos(lista: List<Sticker>) {
         if (!mis.agregar(lista)) {
-            aviso = Aviso("No caben tantos", "WhatsApp acepta hasta ${MisStickers.MAXIMO} por paquete y ya tienes ${mis.elegidos().size} en «Mis stickers». Quita alguno o elige menos.")
+            aviso = Aviso("No caben tantos", "WhatsApp acepta hasta ${MisStickers.MAXIMO} por colección y ya tienes ${mis.elegidos().size} en «Mis stickers». Quita alguno o elige menos.")
             return
         }
         mios = mis.paquete()

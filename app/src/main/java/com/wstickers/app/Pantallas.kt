@@ -22,6 +22,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -67,6 +69,7 @@ fun App(a: MainActivity, oscuro: Boolean) {
                 val suyo = paquetes.find { p -> p.propio && p.stickers.any { it.archivo == s.archivo } }
                 Hoja(cerrar) { if (suyo != null) StickerPropio(a, suyo, suyo.stickers.first { it.archivo == s.archivo }, cerrar) else StickerGrande(a, s, cerrar) }
             }
+            if (a.nuevaColeccion) Hoja({ a.nuevaColeccion = false }) { NuevaColeccion(a) }
             if (a.nuevoSticker) Hoja({ a.nuevoSticker = false }) { NuevoSticker(a) }
             a.creando?.let { n ->
                 if (a.elegirSonido) Hoja({ a.elegirSonido = false }) { ElegirSonido(a, n) }
@@ -98,33 +101,52 @@ fun App(a: MainActivity, oscuro: Boolean) {
 
 @Composable
 private fun ColumnScope.Inicio(a: MainActivity, paquetes: List<Paquete>, ir: (String) -> Unit) {
-    Column(Modifier.weight(1f).aSangre().verticalScroll(rememberScrollState()).padding(horizontal = MARGEN_LATERAL)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Texto("Wstickers", size = 18.sp, modifier = Modifier.weight(1f), fuerte = true)
-            BotonIcono("Ajustes", Ic.AJUSTES, Modifier.offset(x = 10.dp), 25.dp, 1.9f) { ir("ajustes") }
-        }
-        TituloGrande("¿Qué quieres convertir en sticker?", Modifier.padding(top = 18.dp, bottom = 20.dp))
-        Partidas(a)
-        Spacer(Modifier.height(22.dp))
-        for (p in paquetes) {
-            Linea(Modifier.aSangre())
-            Column(Modifier.aSangre().clickable(role = Role.Button) { ir(p.id) }.padding(top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.padding(horizontal = MARGEN_LATERAL), Arrangement.spacedBy(12.dp)) {
-                    Texto(p.nombre, size = 20.sp, modifier = Modifier.weight(1f).alignByBaseline(), fuerte = true, junto = -.01f)
-                    Texto(
-                        if (a.enTodos(p)) "En WhatsApp" else if (MisStickers.es(p.id)) "Falta agregarlo" else cuantos(p.stickers.size),
-                        LocalColores.current.gris, 15.sp, Modifier.alignByBaseline(),
-                    )
-                }
-                if (p.stickers.isEmpty()) Ayuda("Vacío. Agrégale tu primer sticker.", Modifier.padding(horizontal = MARGEN_LATERAL))
-                else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(p.stickers, { _, s -> s.archivo }) { i, s -> Imagen(s.ruta, i == 0, 256, Modifier.size(112.dp)) }
+    Box(Modifier.weight(1f)) {
+        Column(Modifier.fillMaxSize().aSangre().verticalScroll(rememberScrollState()).padding(horizontal = MARGEN_LATERAL).padding(bottom = 76.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Texto("Wstickers", size = 18.sp, modifier = Modifier.weight(1f), fuerte = true)
+                BotonIcono("Ajustes", Ic.AJUSTES, Modifier.offset(x = 10.dp), 25.dp, 1.9f) { ir("ajustes") }
+            }
+            TituloGrande("¿Qué quieres convertir en sticker?", Modifier.padding(top = 18.dp, bottom = 20.dp))
+            Partidas(a)
+            Spacer(Modifier.height(22.dp))
+            for (p in paquetes) {
+                Linea(Modifier.aSangre())
+                Column(Modifier.aSangre().clickable(role = Role.Button) { ir(p.id) }.padding(top = 16.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.padding(horizontal = MARGEN_LATERAL), Arrangement.spacedBy(12.dp)) {
+                        Texto(p.nombre, size = 20.sp, modifier = Modifier.weight(1f).alignByBaseline(), fuerte = true, junto = -.01f)
+                        Texto(
+                            if (a.enTodos(p)) "En WhatsApp" else if (MisStickers.es(p.id)) "Falta agregarlo" else cuantos(p.stickers.size),
+                            LocalColores.current.gris, 15.sp, Modifier.alignByBaseline(),
+                        )
+                    }
+                    if (p.stickers.isEmpty()) Ayuda("Vacía. Agrégale tu primer sticker.", Modifier.padding(horizontal = MARGEN_LATERAL))
+                    else LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        itemsIndexed(p.stickers, { _, s -> s.archivo }) { i, s -> Imagen(s.ruta, i == 0, 256, Modifier.size(112.dp)) }
+                    }
                 }
             }
+            Linea(Modifier.aSangre())
+            BotonTexto("Abrir una colección guardada", Modifier.padding(vertical = 20.dp), alTocar = a::abrirPaquete)
         }
-        Linea(Modifier.aSangre())
-        BotonTexto("Abrir un paquete guardado", Modifier.padding(vertical = 20.dp), alTocar = a::abrirPaquete)
+        // En tinta: en amarillo se confunde con los patos. Encima de la lista: se puede crear una sin bajar hasta el final.
+        val c = LocalColores.current
+        Row(
+            Modifier.align(Alignment.BottomEnd).padding(bottom = 14.dp).height(54.dp).tocable { a.nuevaColeccion = true }.background(c.tinta.c, CircleShape).padding(start = 16.dp, end = 22.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) { Icono(Ic.MAS, c.fondo); Texto("Nueva colección", c.fondo, fuerte = true) }
     }
+}
+
+@Composable
+private fun NuevaColeccion(a: MainActivity) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(Unit) { foco.requestFocus() }
+    Titulo2("Nueva colección")
+    Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre de la colección", Modifier.focusRequester(foco), "Ponle un nombre") { a.crearColeccion(nombre) }
+    Boton("Crear", { a.crearColeccion(nombre) }, Modifier.fillMaxWidth(), true)
+    BotonTexto("Cancelar") { a.nuevaColeccion = false }
 }
 
 private fun cuantos(n: Int) = if (n == 1) "1 sticker" else "$n stickers"
@@ -162,7 +184,7 @@ private fun MainActivity.enTodos(p: Paquete) = whatsapps.isNotEmpty() && whatsap
 private fun resumen(p: Paquete): String {
     val n = p.stickers.size
     val s = p.stickers.count { it.sonido != null }
-    return when { n == 0 -> "Todavía está vacío"; s == 0 -> "${cuantos(n)}, sin sonido"; s == n -> "${cuantos(n)} con sonido"; else -> "${cuantos(n)}, $s con sonido" } + if (p.animado) "" else ", solo fotos"
+    return when { n == 0 -> "Todavía está vacía"; s == 0 -> "${cuantos(n)}, sin sonido"; s == n -> "${cuantos(n)} con sonido"; else -> "${cuantos(n)}, $s con sonido" } + if (p.animado) "" else ", solo fotos"
 }
 
 @Composable
@@ -174,7 +196,7 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
     BackHandler(marcados != null) { marcados = null }
     var opciones by remember(p.id) { mutableStateOf(false) }
     Cabecera("", { if (marcados != null) marcados = null else volver() }) {
-        if (p.propio) BotonIcono("Opciones del paquete", Ic.OPCIONES, Modifier.offset(x = 10.dp), 27.dp, 3.2f) { opciones = true }
+        if (p.propio) BotonIcono("Opciones de la colección", Ic.OPCIONES, Modifier.offset(x = 10.dp), 27.dp, 3.2f) { opciones = true }
     }
     if (opciones) Dialogo({ opciones = false }) { OpcionesDePaquete(a, p, volver) { opciones = false } }
     val vibrar = LocalHapticFeedback.current
@@ -236,7 +258,7 @@ private fun ColumnScope.PantallaPaquete(a: MainActivity, p: Paquete, volver: () 
 /** Lo que conviene saber antes de agregarlo. */
 @Composable
 private fun Avisos(a: MainActivity, p: Paquete) {
-    if (a.conRelleno(p)) Ayuda("Tu WhatsApp pide 3 por paquete: mientras tengas menos, verás espacios vacíos al lado.")
+    if (a.conRelleno(p)) Ayuda("Tu WhatsApp pide 3 por colección: mientras tengas menos, verás espacios vacíos al lado.")
     // Un WhatsApp sin sonidos agrega el paquete igual, pero mudo: hay que decirlo antes, o parece que la app falla.
     if (p.conSonido) for (w in a.whatsapps.filter { !it.leeSonidos }) {
         if (w.paquete == WhatsApp.BUSINESS) Ayuda("WhatsApp Business todavía no acepta sonidos: ahí van mudos.")
@@ -283,21 +305,21 @@ private fun OpcionesDePaquete(a: MainActivity, p: Paquete, volver: () -> Unit, c
     var borrar by remember { mutableStateOf(false) }
     if (borrar) {
         Titulo2("¿Borrar «${p.nombre}»?")
-        Texto("Se borran sus ${p.stickers.size} stickers de Wstickers. Si lo agregaste a WhatsApp, quítalo también ahí.", lineas = 5, alto = 1.35f)
+        Texto("Se borran sus ${p.stickers.size} stickers de Wstickers. Si la agregaste a WhatsApp, quítala también ahí.", lineas = 5, alto = 1.35f)
         Boton("Borrar", { cerrar(); volver(); a.borrarPaquete(p) }, Modifier.fillMaxWidth())
         BotonTexto("Cancelar") { borrar = false }
     } else {
-        Titulo2("Editar paquete")
+        Titulo2("Editar colección")
         Texto("Nombre", peso = FontWeight.SemiBold)
-        Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre del paquete", ejemplo = p.nombre) {}
+        Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre de la colección", ejemplo = p.nombre) {}
         Texto("Autor", peso = FontWeight.SemiBold)
         Campo(autor, { autor = it.take(MisPaquetes.LARGO_NOMBRE) }, "Autor", ejemplo = "Wstickers") {}
         Boton("Guardar cambios", { a.renombrar(p, nombre, autor); cerrar() }, Modifier.fillMaxWidth())
         if (p.stickers.isNotEmpty()) {
-            BotonTexto("Compartir paquete") { cerrar(); a.mandar(p) }
+            BotonTexto("Compartir colección") { cerrar(); a.mandar(p) }
             BotonTexto("Guardar en el teléfono") { cerrar(); a.copiar(p) }
         }
-        BotonTexto("Borrar paquete") { borrar = true }
+        BotonTexto("Borrar colección") { borrar = true }
         BotonTexto("Cerrar", alTocar = cerrar)
     }
 }

@@ -208,7 +208,7 @@ fun Hoja(cerrar: () -> Unit, contenido: @Composable ColumnScope.() -> Unit) {
         Column(
             Modifier.statusBarsPadding().fillMaxWidth().background(c.fondo.c, RoundedCornerShape(28.dp, 28.dp))
                 .clickable(remember { MutableInteractionSource() }, null) {}
-                .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(MARGEN_LATERAL, 24.dp, MARGEN_LATERAL, 16.dp),
+                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(MARGEN_LATERAL, 24.dp, MARGEN_LATERAL, 16.dp),
             Arrangement.spacedBy(12.dp), content = contenido,
         )
     }

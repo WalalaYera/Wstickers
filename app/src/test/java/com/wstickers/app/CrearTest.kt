@@ -87,8 +87,8 @@ class CrearTest {
         assertEquals("512 512 0", "${d.ancho} ${d.alto} ${d.ms}")
         regla.onNodeWithContentDescription("Volver").performClick(); assertEquals(Paso.EMOJIS, c.paso)
         regla.onNodeWithText("Guardar").performClick(); assertNull("no cambió nada: no se rehace", c.espera)
-        regla.onNodeWithContentDescription("Nombre del paquete").performTextInput("Risas")
-        regla.onNodeWithText("Crear paquete y guardar").performScrollTo().performClick()
+        regla.onNodeWithContentDescription("Nombre de la colección").performTextInput("Risas")
+        regla.onNodeWithText("Crear colección y guardar").performScrollTo().performClick()
         esperar { a.creando == null && a.propios.size == 1 }
         foto("propio")
         val p = Paquetes.ofrecidos(a).first { it.propio }
@@ -101,6 +101,20 @@ class CrearTest {
         esperar { a.propios.single().stickers.isEmpty() }
         assertTrue("vacío no se ofrece a WhatsApp", Paquetes.ofrecidos(a).none { it.propio })
         foto("propio-vacio")
+    }
+
+    @Test fun `crea una coleccion vacia desde el inicio`() {
+        foto("inicio-pildora")
+        regla.onNodeWithText("Nueva colección").performClick(); foto("nueva-coleccion")
+        regla.onNodeWithContentDescription("Nombre de la colección").performTextInput("Memes de gatos")
+        regla.onNodeWithText("Crear").performClick()
+        esperar { a.propios.size == 1 && !a.nuevaColeccion }
+        foto("coleccion-vacia")
+        val p = a.propios.single()
+        assertEquals("Memes de gatos 0", "${p.nombre} ${p.stickers.size}"); assertTrue("acepta fotos y videos", p.animado)
+        regla.onNodeWithText("Crear sticker").assertExists()
+        assertTrue("vacía no se ofrece a WhatsApp", Paquetes.ofrecidos(a).none { it.propio })
+        regla.onNodeWithContentDescription("Volver").performClick(); foto("inicio-con-vacia")
     }
 
     @Test fun `lo que no se puede abrir se explica`() {

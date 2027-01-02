@@ -269,7 +269,7 @@ class AppTest {
         conWhatsApp("2.26.49.3")
         regla.runOnUiThread { a.ponerSueltos(listOf("mq-hola.webp", "mq-cuac.webp", "gong.webp").map(::sticker)) }
         responder(android.app.Activity.RESULT_CANCELED, null)
-        regla.onNodeWithText("Probar como paquete nuevo").performClick()
+        regla.onNodeWithText("Probar como colección nueva").performClick()
         assertEquals("mis-stickers-2", pedido().getStringExtra("sticker_pack_id"))
         assertEquals("mis-stickers-2", Paquetes.ofrecidos(a).first().id)
     }

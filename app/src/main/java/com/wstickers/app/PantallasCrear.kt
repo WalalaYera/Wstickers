@@ -520,7 +520,7 @@ private fun ColumnScope.Guardar(a: MainActivity, c: Creacion) {
         }
         Ayuda("${if (c.deDonde == DeDonde.NADA) "Sin sonido" else "Con sonido"}, ${c.pesoKb.roundToInt()} de ${if (c.esFoto) 100 else 500} KB", Modifier.align(Alignment.CenterHorizontally))
         if (!c.esFoto) Opciones(Reparto.entries.map { it.nombre }, c.reparto.ordinal) { c.repartir(Reparto.entries[it]) }
-        Titulo2(if (a.propios.isEmpty()) "Ponle nombre a tu primer paquete" else "¿En qué paquete lo guardas?", Modifier.padding(top = 6.dp))
+        Titulo2(if (a.propios.isEmpty()) "Ponle nombre a tu primera colección" else "¿En qué colección lo guardas?", Modifier.padding(top = 6.dp))
         for (p in a.propios) {
             val no = sirve(p, c)
             Row(
@@ -535,19 +535,19 @@ private fun ColumnScope.Guardar(a: MainActivity, c: Creacion) {
             }
         }
         if (nuevo) {
-            Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre del paquete", ejemplo = "Nombre del paquete") {}
+            Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre de la colección", ejemplo = "Nombre de la colección") {}
             if (c.esFoto) {
                 Opciones(listOf("Con movimiento", "Solo fotos"), if (fotos) 1 else 0) { fotos = it == 1 }
                 Ayuda(if (fotos) "Aquí no podrás agregar videos: WhatsApp no deja mezclar." else "Aquí podrás juntar fotos y videos.")
             }
-            Boton("Crear paquete y guardar", { a.guardarEnNuevo(c, nombre.trim().ifEmpty { "Mi paquete" }, !(c.esFoto && fotos)) }, Modifier.fillMaxWidth(), true)
-        } else BotonTexto("Crear paquete nuevo") { nuevo = true }
+            Boton("Crear colección y guardar", { a.guardarEnNuevo(c, nombre.trim().ifEmpty { "Mi colección" }, !(c.esFoto && fotos)) }, Modifier.fillMaxWidth(), true)
+        } else BotonTexto("Nueva colección") { nuevo = true }
     }
 }
 
 /** Null si el sticker cabe en el paquete; si no, por qué. */
 private fun sirve(p: Paquete, c: Creacion): String? = when {
-    p.stickers.size >= MisStickers.MAXIMO -> "Está lleno: tiene 30"
+    p.stickers.size >= MisStickers.MAXIMO -> "Está llena: tiene 30"
     !p.animado && !c.esFoto -> "Es de fotos: WhatsApp no deja mezclar"
     else -> null
 }
