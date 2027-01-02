@@ -18,7 +18,7 @@ private fun circulo(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 
 
 /** Íconos de trazo, en un cuadro de 24 x 24. */
 enum class Ic(val trazo: String, val relleno: Boolean = false) {
-    AJUSTES(circulo(12f, 12f, 3.2f) + "M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2"),
+    AJUSTES("M10.34 5.1L10.57 2.41L13.43 2.41L13.66 5.1L15.71 5.95L17.77 4.2L19.8 6.23L18.05 8.29L18.9 10.34L21.59 10.57L21.59 13.43L18.9 13.66L18.05 15.71L19.8 17.77L17.77 19.8L15.71 18.05L13.66 18.9L13.43 21.59L10.57 21.59L10.34 18.9L8.29 18.05L6.23 19.8L4.2 17.77L5.95 15.71L5.1 13.66L2.41 13.43L2.41 10.57L5.1 10.34L5.95 8.29L4.2 6.23L6.23 4.2L8.29 5.95z" + circulo(12f, 12f, 3.1f)),
     VOLVER("M14.5 5l-7 7l7 7"), MAS("M12 5v14M5 12h14"), CERRAR("M6 6l12 12M18 6L6 18"),
     TOCAR("M8 5v14l11 -7z", true), PAUSA("M8 6v12M16 6v12"),
     SONIDO("M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"),

@@ -4,6 +4,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
@@ -297,6 +298,8 @@ class AppTest {
     }
 
     @Test fun `ajustes y tema oscuro`() {
+        regla.runOnUiThread { a.cambiar(a.ajustes.copy(tema = Tema.OSCURO)) }; foto("inicio-oscuro")
+        regla.onNodeWithText("Nueva colección").assertIsDisplayed()
         regla.runOnUiThread { a.cambiar(Ajustes(Tema.OSCURO, Paleta.CELESTE)) }
         regla.onNodeWithContentDescription("Ajustes").performClick(); foto("ajustes")
         regla.onNodeWithContentDescription("Volver").performClick()
