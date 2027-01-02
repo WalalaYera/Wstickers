@@ -39,8 +39,22 @@ class CrearTest {
 
     private fun llega(u: Uri, tipo: String) = regla.runOnUiThread { a.startActivity(Intent()); org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "onNewIntent", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Intent::class.java, Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, u))) }
 
+    /** Espera a que el editor anote el último cambio. */
+    private fun recordado() { repeat(12) { Thread.sleep(40); regla.mainClock.advanceTimeBy(50); org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); regla.waitForIdle() } }
+
+    /** Un sticker que ya tiene un video abierto, para ver el editor: Robolectric no sabe leer videos. */
+    @Test fun `el editor de un video`() {
+        val c = Creacion(a, kotlinx.coroutines.MainScope(), {}) { true }
+        fun poner(n: String, v: Any) = Creacion::class.java.getDeclaredField(n).apply { isAccessible = true }.set(c, v)
+        poner("video", imagen()); poner("trozo", Trozo(24_000, 300)); poner("ancho", 1280); poner("alto", 720)
+        regla.runOnUiThread { c.trozo.correr(12_000); org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(a, "setCreando", org.robolectric.util.ReflectionHelpers.ClassParameter.from(Creacion::class.java, c)) }
+        regla.onNodeWithText("3 s").performClick(); assertEquals(3_000, c.trozo.ms)
+        regla.onNodeWithContentDescription("Salir").performClick()
+        regla.onNodeWithText("Descartar").performClick(); regla.waitForIdle(); assertNull(a.creando)
+    }
+
     @Test fun `de una foto compartida a un paquete`() {
-        regla.onNodeWithText("Crear sticker").performClick(); foto("nuevo")
+        regla.runOnUiThread { a.nuevoSticker = true }; foto("nuevo")
         regla.onNodeWithText("Cerrar").performClick()
         llega(imagen(), "image/png")
         esperar { a.creando?.muestra != null }
@@ -56,17 +70,23 @@ class CrearTest {
         esperar { c.hayTrazos && c.recorte!!.getPixel(5, 5) == 0 }
         foto("corregir")
         regla.onNodeWithText("Listo").performClick(); foto("sin-fondo")
-        regla.onNodeWithText("Siguiente").performClick(); assertEquals(Paso.SONIDO, c.paso); foto("sonido-mudo")
+        // Lo que se cambia se deshace de a uno, también al pasar de una herramienta a otra.
+        recordado(); val e = c.encuadre
+        regla.runOnUiThread { c.encuadrar(c.encuadre.copy(zoom = c.encuadre.zoom * 2)) }; recordado()
+        regla.onNodeWithText("Sonido").performClick(); assertEquals(Paso.SONIDO, c.paso); foto("sonido-mudo")
+        regla.onNodeWithText("Deshacer").performClick(); regla.waitForIdle(); assertEquals(e, c.encuadre); assertTrue(c.silueta)
         regla.onNodeWithText("Con sonido").performClick(); foto("elegir-sonido")
         regla.onNodeWithText("Cerrar").performClick()
-        regla.onNodeWithText("Siguiente").performClick()
+        regla.onNodeWithText("Texto").performClick()
         regla.onNodeWithContentDescription("Texto del sticker").performTextInput("¡BUENOS DÍAS GRUPO!"); foto("texto")
-        regla.onNodeWithText("Siguiente").performClick()
+        regla.onNodeWithText("Emojis").performClick(); foto("emojis")
+        regla.onNodeWithText("Guardar").performClick()
         esperar { c.listo != null && c.espera == null }
-        foto("revisar")
+        foto("guardar")
         val d = Webp.datos(c.listo!!.readBytes())!!
         assertEquals("512 512 0", "${d.ancho} ${d.alto} ${d.ms}")
-        regla.onNodeWithText("Elegir paquete").performClick(); foto("guardar")
+        regla.onNodeWithContentDescription("Volver").performClick(); assertEquals(Paso.EMOJIS, c.paso)
+        regla.onNodeWithText("Guardar").performClick(); assertNull("no cambió nada: no se rehace", c.espera)
         regla.onNodeWithContentDescription("Nombre del paquete").performTextInput("Risas")
         regla.onNodeWithText("Crear paquete y guardar").performScrollTo().performClick()
         esperar { a.creando == null && a.propios.size == 1 }
@@ -174,6 +194,6 @@ class CrearTest {
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f)
     fun chica() {
         llega(imagen(), "image/png"); esperar { a.creando?.muestra != null }; foto("chica-encuadrar")
-        regla.onNodeWithText("Siguiente").performClick(); regla.onNodeWithText("Siguiente").performClick(); foto("chica-texto")
+        regla.onNodeWithText("Texto").performClick(); foto("chica-texto")
     }
 }

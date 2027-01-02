@@ -57,7 +57,7 @@ class EnlacesTest {
     private fun foto(n: String) { regla.waitForIdle(); regla.onAllNodes(isRoot()).onLast().captureRoboImage("build/fotos/$n.png") }
 
     @Test fun `sin un enlace que sirva, lo explica`() {
-        regla.onNodeWithText("Crear sticker").performClick(); foto("nuevo")
+        regla.onNodeWithText("Busca o pega un enlace").performClick()
         regla.onNodeWithText("Pegar enlace copiado").performClick(); regla.waitForIdle()
         assertEquals("No hay un enlace copiado", a.aviso!!.titulo); foto("pegar")
         a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("", "https://example.com/x"))
@@ -87,8 +87,7 @@ class EnlacesTest {
     }
 
     @Test fun `el buscador muestra los videos y se cierra`() {
-        regla.onNodeWithText("Crear sticker").performClick()
-        regla.onNodeWithText("Buscar en YouTube").performClick(); foto("buscador-vacio")
+        regla.onNodeWithText("Busca o pega un enlace").performClick(); foto("buscador-vacio")
         regla.runOnUiThread { a.buscador!!.videos = respuesta("todo").videos.take(5) + listOf(
             Video("https://www.youtube.com/watch?v=aaaaaaaaaaa", "Pato bailando cumbia con lentes de sol en la plaza", "Patos de Chile", 75), Video("https://www.youtube.com/watch?v=bbbbbbbbbbb", "Gato que canta", "Gatos", 3725)) }
         regla.waitForIdle(); assertTrue(regla.onAllNodesWithText("Short").fetchSemanticsNodes().isNotEmpty()); foto("buscador")

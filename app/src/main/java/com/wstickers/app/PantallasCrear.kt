@@ -10,7 +10,6 @@ import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -21,7 +20,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -59,56 +58,109 @@ import kotlinx.coroutines.withContext
 
 fun segundos(ms: Long) = if (ms < 60_000) "${ms / 1000},${ms / 100 % 10} s" else "${ms / 60_000}:${"%02d".format(ms / 1000 % 60)},${ms / 100 % 10}"
 
-/** Todo el camino de un sticker nuevo. Arriba lo que se ve, abajo siempre la tecla para seguir. */
+/** El editor: la vista arriba, las herramientas abajo y, entre medio, lo de la herramienta abierta. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColumnScope.PantallaCrear(a: MainActivity, c: Creacion) {
     var salir by remember { mutableStateOf(false) }
     val atras = { if (!c.volver()) salir = true }
     BackHandler(onBack = atras)
-    val pasos = Paso.entries.filter { it != Paso.CORREGIR && (it != Paso.RECORTAR || !c.esFoto) }
-    Cabecera(c.paso.titulo, atras, if (c.paso in pasos) "${pasos.indexOf(c.paso) + 1} de ${pasos.size}" else "")
+    LaunchedEffect(c) { c.recordar() }
     when (c.paso) {
-        Paso.RECORTAR -> Recortar(c)
-        Paso.ENCUADRAR -> Encuadrar(c)
-        Paso.CORREGIR -> Corregir(c)
-        Paso.SONIDO -> Sonido(a, c)
-        Paso.TEXTO -> PonerTexto(c)
-        Paso.REVISAR -> Revisar(c)
-        Paso.GUARDAR -> Guardar(a, c)
+        Paso.CORREGIR -> { Cabecera(c.paso.titulo, atras, chica = true); Corregir(c) }
+        Paso.GUARDAR -> { Cabecera(c.paso.titulo, atras, chica = true); Guardar(a, c) }
+        else -> {
+            val col = LocalColores.current
+            val foco = LocalFocusManager.current
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                BotonIcono("Salir", Ic.CERRAR, Modifier.offset(x = (-10).dp)) { salir = true }
+                Box(Modifier.heightIn(min = 44.dp).tocable(c.sePuedeDeshacer, alTocar = c::deshacer).padding(horizontal = 12.dp), Alignment.Center) {
+                    Texto("Deshacer", if (c.sePuedeDeshacer) col.tinta else col.gris.let { it and 0xFFFFFF or (0x90 shl 24) }, 16.sp)
+                }
+                Box(
+                    Modifier.heightIn(min = 46.dp).tocable { foco.clearFocus(); c.irA(Paso.GUARDAR) }.background(col.acento.c, CircleShape).padding(horizontal = 22.dp),
+                    Alignment.Center,
+                ) { Texto("Guardar", col.sobreAcento, fuerte = true) }
+            }
+            when (c.paso) {
+                Paso.RECORTAR -> Recortar(c)
+                Paso.ENCUADRAR -> Encuadrar(c)
+                Paso.SONIDO -> Sonido(a, c)
+                Paso.TEXTO -> PonerTexto(c)
+                else -> Mesa(.5f, { VistaPrevia(c, true) }) { ElegirEmojis(c.emojis) { c.emojis = it } }
+            }
+            if (!WindowInsets.isImeVisible) Herramientas(c)
+        }
     }
-    if (salir) androidx.compose.ui.window.Dialog({ salir = false }) {
-        Column(Modifier.background(LocalColores.current.cuerpo.c, FormaTarjeta).padding(18.dp), Arrangement.spacedBy(14.dp)) {
-            Titulo2("¿Descartar este sticker?")
-            Texto("Lo que llevas hecho se pierde.", lineas = 2)
-            BotonColor("Descartar", LocalColores.current.uno, { salir = false; a.descartar() }, Modifier.fillMaxWidth())
-            BotonTexto("Seguir editando") { salir = false }
+    if (salir) Dialogo({ salir = false }) {
+        Titulo2("¿Descartar este sticker?")
+        Texto("Lo que llevas hecho se pierde.", lineas = 2)
+        Boton("Descartar", { salir = false; a.descartar() }, Modifier.fillMaxWidth())
+        BotonTexto("Seguir editando") { salir = false }
+    }
+}
+
+@Composable
+private fun Herramientas(c: Creacion) {
+    val col = LocalColores.current
+    Column(Modifier.aSangre(8.dp)) {
+        Linea()
+        Row(Modifier.padding(top = 8.dp, bottom = 10.dp), Arrangement.spacedBy(2.dp)) {
+            for (p in c.herramientas) {
+                val si = p == c.paso
+                Column(
+                    Modifier.weight(1f).heightIn(min = 68.dp).tocable(rol = Role.Tab) { if (!si) c.irA(p) }.semantics { selected = si }
+                        .background(if (si) col.tinta.c else Color.Transparent, Forma),
+                    Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                ) {
+                    val letra = if (si) col.fondo else col.tinta
+                    Icono(when (p) { Paso.RECORTAR -> Ic.CORTAR; Paso.ENCUADRAR -> Ic.FONDO; Paso.SONIDO -> Ic.SONIDO; Paso.TEXTO -> Ic.TEXTO; else -> Ic.EMOJIS }, letra, 25.dp, 2f)
+                    Texto(p.titulo, letra, 14.sp, peso = FontWeight.SemiBold)
+                }
+            }
         }
     }
 }
+
+/** La vista, que no se mueve, y debajo lo de la herramienta, que se desliza. [parte] es cuánto del alto puede tomar la vista. */
+@Composable
+private fun ColumnScope.Mesa(parte: Float, vista: @Composable BoxScope.() -> Unit, ancha: Boolean = false, panel: @Composable ColumnScope.() -> Unit) =
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        val alto = minOf(392.dp, maxHeight * parte)
+        val lado = minOf(maxWidth, alto)
+        Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).then(if (ancha) Modifier.fillMaxWidth().height(alto) else Modifier.size(lado))
+                    .clip(FormaVista).background(LocalColores.current.suave.c),
+                Alignment.Center, content = vista,
+            )
+            Column(Modifier.weight(1f).aSangre().verticalScroll(rememberScrollState()).padding(horizontal = MARGEN_LATERAL).padding(bottom = 12.dp), Arrangement.spacedBy(14.dp), content = panel)
+        }
+    }
+
+/** El botón redondo de la esquina de la vista. */
+@Composable
+private fun BoxScope.Redondo(nombre: String, icono: Ic, alTocar: () -> Unit) = Box(
+    Modifier.align(Alignment.BottomEnd).padding(14.dp).size(56.dp).tocable(alTocar = alTocar).background(Color.White, CircleShape).semantics { contentDescription = nombre },
+    Alignment.Center,
+) { Icono(icono, TINTA, 26.dp) }
 
 /** Tapa la pantalla mientras hay que esperar. */
 @Composable
 fun PanelEspera(e: Espera, cancelar: () -> Unit) {
     val c = LocalColores.current
     BackHandler(onBack = cancelar)
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f)).clickable(remember { MutableInteractionSource() }, null) {}, Alignment.Center) {
-        Column(Modifier.padding(24.dp).widthIn(max = 420.dp).background(c.cuerpo.c, FormaTarjeta).padding(18.dp), Arrangement.spacedBy(14.dp)) {
-            Lcd(e.que, e.parte?.let { "${(it * 100).roundToInt()} %" }.orEmpty())
-            Box(Modifier.fillMaxWidth().height(14.dp).hueco(c.pozo.c, c.borde.c, CircleShape)) {
-                if (e.parte != null) Box(Modifier.fillMaxWidth(e.parte.coerceIn(.04f, 1f)).fillMaxHeight().background(c.uno.cara.c, CircleShape))
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null) {}, Alignment.Center) {
+        Column(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().background(c.fondo.c, FormaVista).padding(20.dp), Arrangement.spacedBy(16.dp)) {
+            if (e.parte != null) Dato("${(e.parte * 100).roundToInt()} %")
+            Texto(e.que, lineas = 3, peso = FontWeight.SemiBold)
+            Box(Modifier.fillMaxWidth().height(10.dp).background(c.linea.c, CircleShape)) {
+                if (e.parte != null) Box(Modifier.fillMaxWidth(e.parte.coerceIn(.04f, 1f)).fillMaxHeight().background(c.acento.c, CircleShape))
             }
-            BotonTexto("Cancelar", cancelar)
+            BotonTexto("Cancelar", alTocar = cancelar)
         }
     }
 }
-
-@Composable
-private fun ColumnScope.Cuerpo(contenido: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp), content = contenido)
-
-@Composable
-fun Seguir(texto: String = "Siguiente", alTocar: () -> Unit) =
-    BotonColor(texto, LocalColores.current.uno, alTocar, Modifier.fillMaxWidth().padding(bottom = 6.dp))
 
 /* ---------- recortar ---------- */
 
@@ -117,9 +169,8 @@ private fun ColumnScope.Recortar(c: Creacion) {
     val t = c.trozo
     val video = c.video ?: return
     val context = LocalContext.current
-    Cuerpo {
-        VistaDeVideo(video, c.sonidoDelVideo, c.ancho, c.alto, t)
-        Lcd("de ${segundos(t.inicio)}", segundos(t.ms))
+    Mesa(.5f, { VistaDeVideo(video, c.sonidoDelVideo, c.ancho, c.alto, t) }, ancha = true) {
+        Dato(segundos(t.ms), "de ${segundos(t.inicio)} a ${segundos(t.fin)}")
         val tira = remember(t.desde, t.hasta) { mutableStateMapOf<Int, ImageBitmap>() }
         LaunchedEffect(t.desde, t.hasta) { delay(150); tiras(context, video, t.desde, t.hasta, TIRAS) { i, b -> tira[i] = b.asImageBitmap() } }
         Cinta(t) {
@@ -130,47 +181,46 @@ private fun ColumnScope.Recortar(c: Creacion) {
                 drawImage(b, dstOffset = IntOffset((i * w + (w - s.width) / 2).roundToInt(), ((size.height - s.height) / 2).roundToInt()), dstSize = s)
             }
         }
-        BotonesDeCinta(t)
         val largos = listOf(3_000L, 6_000L, 10_000L)
-        Opciones(listOf("3 s", "6 s", "10 s"), largos.indexOf(t.ms), Modifier.padding(bottom = 4.dp)) { t.largo(largos[it]) }
-        Texto(
+        Opciones(listOf("3 s", "6 s", "10 s"), largos.indexOf(t.ms)) { t.largo(largos[it]) }
+        BotonesDeCinta(t)
+        Ayuda(
             when { t.ms > 6_500 -> "Entre más largo, menos nítido: WhatsApp acepta hasta 10 segundos y 500 KB."; t.ms > 3_500 -> "Buen equilibrio entre largo y nitidez."; else -> "Corto y nítido." },
-            size = 16.sp, lineas = 3, alto = 1.25f,
         )
     }
-    Seguir { c.seguir() }
 }
 
 private const val TIRAS = 7
 
+/** Ajustes finos del trozo, de a una décima de segundo. */
 @Composable
 private fun BotonesDeCinta(t: Trozo) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         for ((nombre, mover) in listOf<Pair<String, (Int) -> Unit>>("Inicio" to { s -> t.moverInicio(t.inicio + s * 100) }, "Final" to { s -> t.moverFin(t.fin + s * 100) })) Row(
-            Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+            Modifier.weight(1f), Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
         ) {
-            Tecla("−", "$nombre un poco antes") { mover(-1) }
+            Signo("−", "$nombre un poco antes") { mover(-1) }
             Texto(nombre, size = 16.sp, modifier = Modifier.weight(1f), align = androidx.compose.ui.text.style.TextAlign.Center)
-            Tecla("+", "$nombre un poco después") { mover(1) }
+            Signo("+", "$nombre un poco después") { mover(1) }
         }
     }
-    if (t.totalMs > 12_000) Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
-        if (t.cerca) Tecla("‹", "Ver más atrás") { t.pasear(-1) }
-        BotonGris({ if (t.cerca) t.alejar() else t.acercar() }, Forma, Modifier.weight(1f).height(44.dp)) { Texto(if (t.cerca) "Ver todo" else "Acercar", size = 16.sp) }
-        if (t.cerca) Tecla("›", "Ver más adelante") { t.pasear(1) }
+    if (t.totalMs > 12_000) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (t.cerca) Signo("‹", "Ver más atrás") { t.pasear(-1) }
+        Pastilla(if (t.cerca) "Ver todo" else "Ver de cerca", { if (t.cerca) t.alejar() else t.acercar() }, Modifier.weight(1f))
+        if (t.cerca) Signo("›", "Ver más adelante") { t.pasear(1) }
     }
 }
 
 @Composable
-private fun Tecla(signo: String, nombre: String, alTocar: () -> Unit) =
-    BotonGris(alTocar, Forma, Modifier.size(44.dp).semantics { contentDescription = nombre }) { Texto(signo, size = 24.sp) }
+private fun Signo(signo: String, nombre: String, alTocar: () -> Unit) =
+    Box(Modifier.size(46.dp).tocable(alTocar = alTocar).background(LocalColores.current.suave.c, CircleShape).semantics { contentDescription = nombre }, Alignment.Center) { Texto(signo, size = 24.sp) }
 
 /** La tira con el trozo elegido. Se arrastran los topes, o el medio para correrlo entero. */
 @Composable
 private fun Cinta(t: Trozo, fondo: DrawScope.() -> Unit) {
     val c = LocalColores.current
     Canvas(
-        Modifier.fillMaxWidth().height(70.dp).clip(Forma).background(c.lcd.c).semantics { contentDescription = "Trozo elegido" }
+        Modifier.fillMaxWidth().height(76.dp).clip(Forma).background(c.suave.c).semantics { contentDescription = "Trozo elegido" }
             .pointerInput(t) {
                 val borde = 24.dp.toPx()
                 fun x(ms: Long) = (ms - t.desde).toFloat() / (t.hasta - t.desde) * size.width
@@ -190,24 +240,25 @@ private fun Cinta(t: Trozo, fondo: DrawScope.() -> Unit) {
         fondo()
         fun x(ms: Long) = (ms - t.desde).toFloat() / (t.hasta - t.desde) * size.width
         val a = x(t.inicio); val b = x(t.fin)
-        val tope = 12.dp.toPx()
-        drawRect(Color.Black.copy(alpha = .55f), size = Size(a.coerceAtLeast(0f), size.height))
-        drawRect(Color.Black.copy(alpha = .55f), Offset(b, 0f), Size((size.width - b).coerceAtLeast(0f), size.height))
-        val g = 4.dp.toPx()
-        drawRect(c.uno.cara.c, Offset(a, 0f), Size(b - a, g)); drawRect(c.uno.cara.c, Offset(a, size.height - g), Size(b - a, g))
-        for (p in listOf(a, b - tope)) {
-            val q = p.coerceIn(0f, maxOf(0f, size.width - tope))
-            drawRoundRect(c.uno.cara.c, Offset(q, 0f), Size(tope, size.height), CornerRadius(g))
-            drawRect(c.uno.letra.c, Offset(q + tope / 2 - g / 4, size.height * .35f), Size(g / 2, size.height * .3f))
+        val fuera = c.fondo.c.copy(alpha = .74f)
+        drawRect(fuera, size = Size(a.coerceAtLeast(0f), size.height))
+        drawRect(fuera, Offset(b, 0f), Size((size.width - b).coerceAtLeast(0f), size.height))
+        // El marco: 5 arriba y abajo, 14 en los topes, que es de donde se toma.
+        val g = 5.dp.toPx(); val tope = 14.dp.toPx(); val r = CornerRadius(14.dp.toPx())
+        val marco = Path().apply {
+            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            addRoundRect(androidx.compose.ui.geometry.RoundRect(a, 0f, b, size.height, r))
+            if (b - a > 2 * tope) addRoundRect(androidx.compose.ui.geometry.RoundRect(a + tope, g, b - tope, size.height - g, CornerRadius(4.dp.toPx())))
         }
+        drawPath(marco, c.acento.c)
+        if (b - a > 2 * tope) for (x in listOf(a + tope / 2, b - tope / 2)) drawLine(c.sobreAcento.c, Offset(x, size.height * .36f), Offset(x, size.height * .64f), 2.dp.toPx(), StrokeCap.Round)
     }
 }
 
 /** El trozo en bucle, con su sonido. Tocar lo detiene. */
 @Composable
-private fun VistaDeVideo(video: Uri, sonido: Uri?, ancho: Int, alto: Int, t: Trozo) {
+private fun BoxScope.VistaDeVideo(video: Uri, sonido: Uri?, ancho: Int, alto: Int, t: Trozo) {
     val context = LocalContext.current
-    val c = LocalColores.current
     var anda by remember { mutableStateOf(true) }
     val r = remember(video) { Bucle(context, video, sonido) }
     DisposableEffect(r) { onDispose { r.cerrar() } }
@@ -219,21 +270,11 @@ private fun VistaDeVideo(video: Uri, sonido: Uri?, ancho: Int, alto: Int, t: Tro
         r.andar()
         while (true) { delay(30); if (r.ms >= t.fin || r.termino) { r.saltar(t.inicio); r.andar() } }
     }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(250.dp).hueco(c.pozo.c, c.borde.c, FormaTarjeta)
-            .clickable(role = Role.Button) { anda = !anda }.semantics { contentDescription = if (anda) "Detener" else "Reproducir" }.padding(8.dp),
-        Alignment.Center,
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, role = Role.Button) { anda = !anda }, Alignment.Center) {
         val e = minOf(maxWidth / ancho, maxHeight / alto)
-        AndroidView(
-            { TextureView(it).apply { surfaceTextureListener = r } }, Modifier.size(e * ancho, e * alto).clip(Forma),
-        )
-        if (!anda) Canvas(Modifier.size(64.dp)) {
-            drawCircle(Color.Black.copy(alpha = .55f))
-            val u = size.width / 24
-            drawPath(Path().apply { moveTo(9 * u, 7 * u); lineTo(18 * u, 12 * u); lineTo(9 * u, 17 * u); close() }, Color.White)
-        }
+        AndroidView({ TextureView(it).apply { surfaceTextureListener = r } }, Modifier.size(e * ancho, e * alto))
     }
+    Redondo(if (anda) "Detener" else "Reproducir", if (anda) Ic.PAUSA else Ic.TOCAR) { anda = !anda }
 }
 
 private class Bucle(context: android.content.Context, video: Uri, sonido: Uri?) : TextureView.SurfaceTextureListener {
@@ -273,10 +314,9 @@ private class Bucle(context: android.content.Context, video: Uri, sonido: Uri?) 
 
 @Composable
 private fun ColumnScope.Encuadrar(c: Creacion) {
-    val col = LocalColores.current
-    Cuerpo {
+    Mesa(.55f, {
         Box(
-            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).hueco(col.pozo.c, col.borde.c, FormaTarjeta)
+            Modifier.fillMaxSize()
                 .pointerInput(c) {
                     detectTransformGestures { centro, corre, crece, _ ->
                         val e = c.encuadre
@@ -285,39 +325,39 @@ private fun ColumnScope.Encuadrar(c: Creacion) {
                         c.encuadrar(e.copy(zoom = e.zoom * crece, dx = px + (e.dx - px) * crece + corre.x / size.width, dy = py + (e.dy - py) * crece + corre.y / size.height))
                     }
                 }.semantics { contentDescription = "Vista previa" },
-        ) { VistaPrevia(c) }
-        Opciones(listOf("Con fondo", "Sin fondo"), if (c.silueta) 1 else 0, Modifier.padding(bottom = 4.dp)) { c.conSilueta(it == 1) }
+        ) { VistaPrevia(c, true) }
+    }) {
+        Opciones(listOf("Con fondo", "Sin fondo"), if (c.silueta) 1 else 0) { c.conSilueta(it == 1) }
         if (c.silueta) {
-            Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
-                if (c.esFoto) BotonGris({ c.irA(Paso.CORREGIR) }, Forma, Modifier.weight(1f).height(48.dp)) { Texto("Corregir recorte", size = 16.sp) }
-                BotonGris(c::centrarSilueta, Forma, Modifier.weight(1f).height(48.dp)) { Texto("Centrar", size = 16.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (c.esFoto) BotonTexto("Corregir recorte", Modifier.weight(1f)) { c.irA(Paso.CORREGIR) }
+                BotonTexto("Centrar", Modifier.weight(1f), alTocar = c::centrarSilueta)
             }
-            Texto(
+            Ayuda(
                 if (c.esFoto) "Se agrega un borde blanco para que se vea bien en cualquier chat."
                 else "Aquí ves el primer cuadro. En video se recorta cada uno: tarda más, y el borde puede temblar un poco.",
-                size = 16.sp, lineas = 3, alto = 1.25f,
             )
         } else {
             val e = c.encuadre
-            Opciones(listOf("Llenar todo", if (c.esFoto) "Foto completa" else "Video completo"), if (e.llenar) 0 else 1, Modifier.padding(bottom = 4.dp)) {
+            Opciones(listOf("Llenar todo", if (c.esFoto) "Foto completa" else "Video completo"), if (e.llenar) 0 else 1) {
                 c.encuadrar(e.copy(llenar = it == 0, zoom = 1f, dx = 0f, dy = 0f))
             }
-            Opciones(Forma512.entries.map { it.nombre }, e.forma.ordinal, Modifier.padding(bottom = 4.dp)) { c.encuadrar(e.copy(forma = Forma512.entries[it])) }
+            Opciones(Forma512.entries.map { it.nombre }, e.forma.ordinal) { c.encuadrar(e.copy(forma = Forma512.entries[it])) }
         }
-        Texto("Arrastra con un dedo para mover y con dos para acercar.", size = 16.sp, lineas = 2)
+        Ayuda("Arrastra la imagen con un dedo para moverla y con dos para acercarla.")
     }
-    Seguir { if (c.aLaVista != null) c.seguir() }
 }
 
-/** El sticker como va quedando, hecho con lo mismo que arma el definitivo. */
+/** El sticker como va quedando, hecho con lo mismo que arma el definitivo. Los textos van solo si se pide: en «Texto» se dibujan aparte. */
 @Composable
-fun VistaPrevia(c: Creacion) {
+fun VistaPrevia(c: Creacion, conTextos: Boolean = false) {
     val context = LocalContext.current
     val b = c.aLaVista ?: return
     val e = c.encuadre
     val s = c.silueta
     var imagen by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(b, e, s) { imagen = withContext(Dispatchers.Default) { Compositor(context, e, emptyList(), s).componer(b, c.ancho, c.alto).asImageBitmap() } }
+    val t = if (conTextos) c.frases else emptyList()
+    LaunchedEffect(b, e, s, t) { imagen = withContext(Dispatchers.Default) { Compositor(context, e, t, s).componer(b, c.ancho, c.alto).asImageBitmap() } }
     Canvas(Modifier.fillMaxSize().padding(10.dp)) { imagen?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) } }
 }
 
@@ -325,7 +365,6 @@ fun VistaPrevia(c: Creacion) {
 
 @Composable
 private fun ColumnScope.Corregir(c: Creacion) {
-    val col = LocalColores.current
     val foto = c.foto ?: return
     var que by remember { mutableStateOf(if (c.recorte == null || c.recorte === foto) Dedo.RODEAR else Dedo.BORRAR) }
     var grueso by remember { mutableIntStateOf(1) }
@@ -333,7 +372,7 @@ private fun ColumnScope.Corregir(c: Creacion) {
     val fondo = remember(foto) { foto.asImageBitmap() }
     val recorte = remember(c.recorte) { c.recorte?.asImageBitmap() }
     val parte = floatArrayOf(.025f, .06f, .13f)[grueso]
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().hueco(col.pozo.c, col.borde.c, FormaTarjeta).padding(8.dp), Alignment.Center) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(FormaVista).background(LocalColores.current.suave.c).padding(8.dp), Alignment.Center) {
         val e = minOf(maxWidth / foto.width, maxHeight / foto.height)
         Canvas(
             Modifier.size(e * foto.width, e * foto.height).semantics { contentDescription = "Foto para corregir" }.pointerInput(foto) {
@@ -361,15 +400,14 @@ private fun ColumnScope.Corregir(c: Creacion) {
             }
         }
     }
-    Texto(
+    Ayuda(
         when (que) { Dedo.BORRAR -> "Pasa el dedo por lo que sobra."; Dedo.RECUPERAR -> "Pasa el dedo por lo que falta."; Dedo.RODEAR -> "Rodea con el dedo lo que quieres dejar." },
-        size = 16.sp, lineas = 2,
     )
-    Opciones(Dedo.entries.map { it.nombre }, que.ordinal, Modifier.padding(bottom = 4.dp)) { que = Dedo.entries[it] }
-    if (que != Dedo.RODEAR) Opciones(listOf("Fino", "Medio", "Grueso"), grueso, Modifier.padding(bottom = 4.dp)) { grueso = it }
-    Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
-        BotonGris({ if (c.hayTrazos) c.deshacer() }, Forma, Modifier.weight(1f).height(58.dp)) { Texto("Deshacer", if (c.hayTrazos) col.tinta else col.rejilla) }
-        BotonColor("Listo", col.uno, { c.centrarSilueta(); c.irA(Paso.ENCUADRAR) }, Modifier.weight(1.5f))
+    Opciones(Dedo.entries.map { it.nombre }, que.ordinal) { que = Dedo.entries[it] }
+    if (que != Dedo.RODEAR) Opciones(listOf("Fino", "Medio", "Grueso"), grueso) { grueso = it }
+    Row(Modifier.padding(bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
+        BotonTexto("Deshacer", Modifier.weight(1f).heightIn(min = 60.dp), activo = c.hayTrazos, alTocar = c::deshacerTrazo)
+        Boton("Listo", { c.centrarSilueta(); c.irA(Paso.ENCUADRAR) }, Modifier.weight(1.5f))
     }
 }
 
@@ -381,24 +419,27 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
     val o = c.otro
     // Lo que cambia mientras se arrastra se vuelve a calcular al soltar.
     val clave = listOf(c.deDonde, c.volumen, c.efectos, o?.trozo?.inicio, o?.trozo?.fin)
-    LaunchedEffect(clave) { c.callar(); c.prepararOnda() }
-    Cuerpo {
-        Lcd(
-            when (c.deDonde) { DeDonde.NADA -> "Sin sonido"; DeDonde.VIDEO -> "Sonido del video"; DeDonde.OTRO -> o?.nombre.orEmpty() },
-            when (c.deDonde) { DeDonde.NADA -> ""; DeDonde.VIDEO -> segundos(minOf(MAXIMO_MS, c.efectos.duracion(c.trozo.ms))); DeDonde.OTRO -> segundos(minOf(MAXIMO_MS, c.efectos.duracion(o?.trozo?.ms ?: 0))) },
-        )
+    LaunchedEffect(clave, c.espera == null) { c.callar(); c.prepararOnda() }
+    Mesa(.38f, {
+        VistaPrevia(c, true)
+        if (c.deDonde != DeDonde.NADA) Redondo(if (c.sonando) "Detener" else "Escuchar", if (c.sonando) Ic.PAUSA else Ic.TOCAR, c::oir)
+    }) {
         if (c.deDonde != DeDonde.NADA) {
-            Canvas(Modifier.fillMaxWidth().height(80.dp).hueco(col.lcd.c, col.borde.c, Forma).padding(12.dp, 10.dp)) {
+            Dato(
+                segundos(minOf(MAXIMO_MS, c.efectos.duracion(if (c.deDonde == DeDonde.VIDEO) c.trozo.ms else o?.trozo?.ms ?: 0))),
+                if (c.deDonde == DeDonde.VIDEO) "Sonido del video" else o?.nombre.orEmpty(),
+            )
+            Canvas(Modifier.fillMaxWidth().height(64.dp)) {
                 val barras = c.ondaLista ?: return@Canvas
                 val w = size.width / barras.size
-                for ((i, v) in barras.withIndex()) { val h = v.coerceAtLeast(.03f) * size.height; drawRect(col.lcdTinta.c, Offset(i * w, (size.height - h) / 2), Size(w * .7f, h)) }
+                for ((i, v) in barras.withIndex()) { val h = v.coerceAtLeast(.05f) * size.height; drawRoundRect(col.tinta.c, Offset(i * w, (size.height - h) / 2), Size(w * .62f, h), CornerRadius(w * .31f)) }
             }
         }
         val quedan = if (c.tieneSonido) listOf(DeDonde.VIDEO, DeDonde.OTRO, DeDonde.NADA) else listOf(DeDonde.OTRO, DeDonde.NADA)
-        Opciones(quedan.map { when (it) { DeDonde.VIDEO -> "Del video"; DeDonde.OTRO -> if (c.esFoto) "Con sonido" else "Otro audio"; DeDonde.NADA -> "Sin sonido" } }, quedan.indexOf(c.deDonde), Modifier.padding(bottom = 4.dp)) {
+        Opciones(quedan.map { when (it) { DeDonde.VIDEO -> "Del video"; DeDonde.OTRO -> if (c.esFoto) "Con sonido" else "Otro audio"; DeDonde.NADA -> "Sin sonido" } }, quedan.indexOf(c.deDonde)) {
             if (quedan[it] == DeDonde.OTRO && c.otro == null) a.elegirSonido = true else c.usarSonido(quedan[it])
         }
-        if (c.deDonde == DeDonde.NADA) Texto("Será un sticker normal, sin sonido.", size = 16.sp, lineas = 2)
+        if (c.deDonde == DeDonde.NADA) Ayuda("Será un sticker normal, sin sonido.")
         if (c.deDonde == DeDonde.OTRO && o != null) {
             BotonTexto("Cambiar audio") { a.elegirSonido = true }
             if (o.trozo.totalMs > 1_000) {
@@ -409,7 +450,7 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
                     for (i in 0 until n) {
                         val desde = (t.desde + (t.hasta - t.desde) * i / n) * o.onda.size / t.totalMs
                         val h = o.onda.getOrElse(desde.toInt()) { 0f }.coerceAtLeast(.04f) * size.height * .9f
-                        drawRect(col.lcdTinta.c, Offset(i * w, (size.height - h) / 2), Size(w * .7f, h))
+                        drawRect(col.tinta.c, Offset(i * w, (size.height - h) / 2), Size(w * .7f, h))
                     }
                 }
                 BotonesDeCinta(o.trozo)
@@ -420,15 +461,9 @@ private fun ColumnScope.Sonido(a: MainActivity, c: Creacion) {
             Deslizador("Volumen", c.volumen, 0..200, 100, "${c.volumen} %", listOf("0", "100", "200")) { c.volumen = it }
             Deslizador("Tono", f.tono, -12..12, 0, if (f.tono == 0) "Normal" else if (f.tono > 0) "+${f.tono}" else "−${-f.tono}", listOf("Grave", "Agudo")) { c.efectos = f.copy(tono = it) }
             Deslizador("Velocidad", f.velocidad, 50..200, 100, if (f.velocidad == 100) "Normal" else "${f.velocidad / 100},${"%02d".format(f.velocidad % 100)}×", listOf("Lento", "Rápido")) { c.efectos = f.copy(velocidad = it) }
-            Opciones(listOf("Sin eco", "Poco eco", "Mucho eco"), f.eco, Modifier.padding(bottom = 4.dp)) { c.efectos = f.copy(eco = it) }
-            BotonGris({ c.efectos = f.copy(reves = !f.reves) }, Forma, Modifier.fillMaxWidth().height(48.dp).padding(bottom = 4.dp).semantics { selected = f.reves }, encendido = f.reves) {
-                Texto("Reproducir al revés", if (f.reves) col.dos.letra else col.tinta)
-            }
+            Opciones(listOf("Sin eco", "Poco eco", "Mucho eco"), f.eco) { c.efectos = f.copy(eco = it) }
+            Interruptor("Reproducir al revés", f.reves) { c.efectos = f.copy(reves = it) }
         }
-    }
-    Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
-        if (c.deDonde != DeDonde.NADA) BotonColor(if (c.sonando) "Detener" else "Escuchar", col.dos, c::oir, Modifier.weight(1f))
-        BotonColor("Siguiente", col.uno, c::seguir, Modifier.weight(1.4f))
     }
 }
 
@@ -438,55 +473,34 @@ fun ColumnScope.ElegirSonido(a: MainActivity, c: Creacion) {
     val context = LocalContext.current
     val efectos = remember { context.assets.open("sonidos/indice.txt").use { it.readBytes().decodeToString() }.lines().filter { it.isNotBlank() }.map { it.split('|') } }
     Titulo2("Agregar sonido")
-    BotonColor("Elegir del teléfono", LocalColores.current.uno, { a.elegirSonido = false; a.buscarAudio() }, Modifier.fillMaxWidth())
-    Texto("Puede ser un audio, o un video para usar su sonido.", size = 15.sp, lineas = 2)
-    Texto("Efectos de sonido", fuerte = true)
+    Boton("Elegir del teléfono", { a.elegirSonido = false; a.buscarAudio() }, Modifier.fillMaxWidth())
+    Ayuda("Puede ser un audio, o un video para usar su sonido.")
+    Texto("Efectos de sonido", size = 20.sp, fuerte = true)
     for (fila in efectos.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (e in fila) BotonGris(
-            { a.elegirSonido = false; c.ponerAudio(Uri.parse("file:///android_asset/sonidos/${e[0]}.ogg"), e[1]) }, Forma, Modifier.weight(1f).height(48.dp),
-        ) { Texto(e[1], size = 16.sp) }
+        for (e in fila) BotonTexto(e[1], Modifier.weight(1f)) { a.elegirSonido = false; c.ponerAudio(Uri.parse("file:///android_asset/sonidos/${e[0]}.ogg"), e[1]) }
         if (fila.size == 1) Spacer(Modifier.weight(1f))
     }
     BotonTexto("Cerrar") { a.elegirSonido = false }
 }
 
-/* ---------- revisar y guardar ---------- */
+/* ---------- emojis y guardar ---------- */
 
 private val EMOJIS = "😂 🤣 😭 😍 😡 😱 😎 🥳 😴 🤔 🙄 😏 😬 🤯 🥺 😈 🙂 😅 👍 👎 👏 🙏 👋 💪 🔥 ❤️ 💔 🎉 🎶 📣 🐱 🐶 🦆 🐸 💀 👀".split(' ')
-
-@Composable
-private fun ColumnScope.Revisar(c: Creacion) {
-    val col = LocalColores.current
-    val listo = c.listo
-    LaunchedEffect(listo) { if (listo != null && c.deDonde != DeDonde.NADA && !c.sonando) c.oir() }
-    Cuerpo {
-        Box(
-            Modifier.align(Alignment.CenterHorizontally).widthIn(max = 300.dp).fillMaxWidth().aspectRatio(1f).hueco(col.pozo.c, col.borde.c, FormaTarjeta)
-                .clickable(role = Role.Button) { if (listo != null && c.deDonde != DeDonde.NADA) c.oir() }.semantics { contentDescription = "Así queda el sticker" }.padding(10.dp),
-        ) { if (listo != null) Imagen(listo.path, true, 512, Modifier.fillMaxSize()) }
-        val tope = if (c.esFoto) 100 else 500
-        Lcd(if (c.deDonde == DeDonde.NADA) "Sin sonido" else "Toca para escucharlo", if (listo != null) "${c.pesoKb.roundToInt()} de $tope KB" else "")
-        if (!c.esFoto) Opciones(Reparto.entries.map { it.nombre }, c.reparto.ordinal, Modifier.padding(bottom = 4.dp)) { c.repartir(Reparto.entries[it]) }
-        Texto("Emojis", fuerte = true)
-        ElegirEmojis(c.emojis) { c.emojis = it }
-    }
-    if (listo != null) Seguir("Elegir paquete") { c.irA(Paso.GUARDAR) } else Seguir("Crear sticker") { c.irA(Paso.REVISAR) }
-}
 
 /** De 1 a 3: WhatsApp los exige y los usa para buscar. */
 @Composable
 fun ElegirEmojis(elegidos: List<String>, cambiar: (List<String>) -> Unit) {
     val col = LocalColores.current
-    Texto("Elige de 1 a 3. WhatsApp los usa para buscar el sticker.", size = 15.sp, lineas = 2)
+    Ayuda("Elige de 1 a 3. WhatsApp los usa para buscar el sticker.")
     for (fila in EMOJIS.chunked(6)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (e in fila) {
             val si = e in elegidos
             Box(
-                Modifier.weight(1f).height(46.dp).clip(Forma).background(if (si) col.dos.cara.c else col.tarjeta.c)
+                Modifier.weight(1f).height(46.dp).clip(Forma).background(if (si) col.acento.c else col.suave.c)
                     .clickable(role = Role.Checkbox) { if (!si) cambiar((elegidos + e).takeLast(3)) else if (elegidos.size > 1) cambiar(elegidos - e) }
                     .semantics { selected = si },
                 Alignment.Center,
-            ) { Texto(e, size = 23.sp, alto = 1.2f) }
+            ) { Texto(e, size = 24.sp) }
         }
     }
 }
@@ -498,36 +512,35 @@ private fun ColumnScope.Guardar(a: MainActivity, c: Creacion) {
     var nombre by remember { mutableStateOf("") }
     var fotos by remember { mutableStateOf(false) }
     val listo = c.listo ?: return
-    Cuerpo {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Imagen(listo.path, true, 192, Modifier.size(84.dp).clip(Forma).background(col.pozo.c).padding(6.dp))
-            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Texto(if (c.esFoto) "Sticker de foto" else "Sticker con movimiento", fuerte = true)
-                Texto(if (a.propios.isEmpty()) "Ponle nombre a tu primer paquete para guardarlo." else "Toca un paquete para guardarlo ahí, o crea uno nuevo.", size = 15.sp, lineas = 3, alto = 1.2f)
-            }
+    LaunchedEffect(listo) { if (c.deDonde != DeDonde.NADA && !c.sonando) c.oir() }
+    Column(Modifier.weight(1f).aSangre().verticalScroll(rememberScrollState()).padding(horizontal = MARGEN_LATERAL).padding(bottom = 20.dp), Arrangement.spacedBy(14.dp)) {
+        Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 260.dp).fillMaxWidth().aspectRatio(1f).semantics { contentDescription = "Así queda el sticker" }) {
+            Imagen(listo.path, true, 512, Modifier.fillMaxSize())
+            if (c.deDonde != DeDonde.NADA) Redondo(if (c.sonando) "Detener" else "Escuchar", if (c.sonando) Ic.PAUSA else Ic.TOCAR, c::oir)
         }
+        Ayuda("${if (c.deDonde == DeDonde.NADA) "Sin sonido" else "Con sonido"}, ${c.pesoKb.roundToInt()} de ${if (c.esFoto) 100 else 500} KB", Modifier.align(Alignment.CenterHorizontally))
+        if (!c.esFoto) Opciones(Reparto.entries.map { it.nombre }, c.reparto.ordinal) { c.repartir(Reparto.entries[it]) }
+        Titulo2(if (a.propios.isEmpty()) "Ponle nombre a tu primer paquete" else "¿En qué paquete lo guardas?", Modifier.padding(top = 6.dp))
         for (p in a.propios) {
             val no = sirve(p, c)
             Row(
-                Modifier.fillMaxWidth().clip(FormaTarjeta).background(col.tarjeta.c.copy(alpha = if (no == null) 1f else .5f))
-                    .clickable(enabled = no == null, role = Role.Button) { a.guardarSticker(c, p.id) }.padding(12.dp),
+                Modifier.fillMaxWidth().tocable(no == null) { a.guardarSticker(c, p.id) }.background(col.suave.c.copy(alpha = if (no == null) 1f else .5f), Forma).padding(12.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Imagen(p.rutaIcono, false, 96, Modifier.size(48.dp))
+                Imagen(p.rutaIcono, false, 96, Modifier.size(52.dp))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                    Texto(p.nombre, fuerte = true)
-                    Texto(no ?: "${if (p.animado) "Con movimiento" else "Fotos"}, ${p.stickers.size} de 30", size = 15.sp, lineas = 2)
+                    Texto(p.nombre, fuerte = true, color = if (no == null) col.tinta else col.gris)
+                    Texto(no ?: "${if (p.animado) "Con movimiento" else "Fotos"}, ${p.stickers.size} de 30", col.gris, 15.sp, lineas = 2)
                 }
             }
         }
-        if (nuevo) Tarjeta {
-            Texto("Paquete nuevo", fuerte = true)
+        if (nuevo) {
             Campo(nombre, { nombre = it.take(MisPaquetes.LARGO_NOMBRE) }, "Nombre del paquete", ejemplo = "Nombre del paquete") {}
             if (c.esFoto) {
-                Opciones(listOf("Con movimiento", "Solo fotos"), if (fotos) 1 else 0, Modifier.padding(bottom = 4.dp)) { fotos = it == 1 }
-                Texto(if (fotos) "Aquí no podrás agregar videos: WhatsApp no deja mezclar." else "Aquí podrás juntar fotos y videos.", size = 15.sp, lineas = 3, alto = 1.2f)
+                Opciones(listOf("Con movimiento", "Solo fotos"), if (fotos) 1 else 0) { fotos = it == 1 }
+                Ayuda(if (fotos) "Aquí no podrás agregar videos: WhatsApp no deja mezclar." else "Aquí podrás juntar fotos y videos.")
             }
-            BotonColor("Crear paquete y guardar", col.uno, { a.guardarEnNuevo(c, nombre.trim().ifEmpty { "Mi paquete" }, !(c.esFoto && fotos)) }, Modifier.fillMaxWidth().padding(bottom = 4.dp))
+            Boton("Crear paquete y guardar", { a.guardarEnNuevo(c, nombre.trim().ifEmpty { "Mi paquete" }, !(c.esFoto && fotos)) }, Modifier.fillMaxWidth(), true)
         } else BotonTexto("Crear paquete nuevo") { nuevo = true }
     }
 }

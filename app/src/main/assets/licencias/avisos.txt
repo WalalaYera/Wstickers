@@ -1,4 +1,4 @@
-Wstickers usa AndroidX y Kotlin (Apache-2.0). Tipografías Archivo, Barlow, Handjet y Lilita One (SIL OFL 1.1).
+Wstickers usa AndroidX y Kotlin (Apache-2.0). Tipografías Hanken Grotesk, Archivo, Barlow, Handjet y Lilita One (SIL OFL 1.1).
 El recorte de siluetas usa ML Kit de Google (ML Kit Terms of Service).
 El archivo de sonido se arma con OggOpus.kt, de Kris Garg (licencia MIT).
 La forma de entregar los paquetes sigue el ejemplo oficial WhatsApp/stickers (licencia BSD).

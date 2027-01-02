@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -21,13 +22,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
+/** Las herramientas del editor, que se abren en cualquier orden, y las dos pantallas que salen de él. */
 enum class Paso(val titulo: String) {
-    RECORTAR("Elige el momento"), ENCUADRAR("Encuadre"), CORREGIR("Corregir recorte"), SONIDO("Sonido"), TEXTO("Texto"), REVISAR("Así queda"), GUARDAR("Elige un paquete")
+    RECORTAR("Cortar"), ENCUADRAR("Fondo"), SONIDO("Sonido"), TEXTO("Texto"), EMOJIS("Emojis"), CORREGIR("Corregir recorte"), GUARDAR("Guardar sticker")
 }
 
 /** Un trozo de algo que dura [totalMs]: nunca más de lo que acepta WhatsApp ni menos de [minimo]. */
@@ -49,6 +52,8 @@ class Trozo(val totalMs: Long, private val minimo: Long, largo: Long = 6_000) {
 
     fun moverInicio(ms: Long) { inicio = ms.coerceIn(maxOf(0, fin - MAXIMO_MS), maxOf(0, fin - minimo)) }
     fun moverFin(ms: Long) { fin = ms.coerceIn(minOf(totalMs, inicio + minimo), minOf(totalMs, inicio + MAXIMO_MS)) }
+    /** Vuelve a un trozo que ya se había elegido. */
+    fun volverA(i: Long, f: Long) { inicio = i; fin = f }
     fun correr(ms: Long) { val l = this.ms; inicio = ms.coerceIn(0, totalMs - l); fin = inicio + l }
 
     /** Cambia el largo sin mover el inicio, salvo que no quepa. */
@@ -90,7 +95,38 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         private set
 
     var paso by mutableStateOf(Paso.RECORTAR)
-    val pasos get() = Paso.entries.filter { if (esFoto) it != Paso.RECORTAR else it != Paso.CORREGIR } - if (esFoto && silueta) emptySet() else setOf(Paso.CORREGIR)
+/** La última herramienta: ahí se vuelve desde «Guardar». */
+    private var antes = Paso.ENCUADRAR
+    val herramientas get() = Paso.entries.filter { it < Paso.CORREGIR && !(esFoto && it == Paso.RECORTAR) }
+
+    /* ---------- deshacer ---------- */
+    private data class Estado(
+        val trozo: Pair<Long, Long>?, val silueta: Boolean, val encuadre: Encuadre, val trazos: List<Trazo>, val frases: List<Frase>, val cual: Int,
+        val deDonde: DeDonde, val otro: Audio?, val trozoDelOtro: Pair<Long, Long>?, val volumen: Int, val efectos: Efectos, val emojis: List<String>,
+    )
+    private fun estado() = Estado(if (esFoto) null else trozo.inicio to trozo.fin, silueta, encuadre, trazos, frases, cual, deDonde, otro, otro?.trozo?.let { it.inicio to it.fin }, volumen, efectos, emojis)
+    private var historia by mutableStateOf(emptyList<Estado>())
+    val sePuedeDeshacer get() = historia.size > 1
+
+    /** Recuerda cada cambio cuando la mano se detiene: un arrastre cuenta como uno solo. */
+    suspend fun recordar() = snapshotFlow { if (espera == null) estado() else null }.collectLatest { e ->
+        if (e == null) return@collectLatest
+        delay(350)
+        if (e != historia.lastOrNull()) historia = (historia + e).takeLast(60)
+    }
+
+    fun deshacer() {
+        if (estado() == historia.lastOrNull()) { if (historia.size < 2) return; historia = historia.dropLast(1) }
+        val e = historia.lastOrNull() ?: return
+        callar()
+        e.trozo?.let { trozo.volverA(it.first, it.second) }
+        e.trozoDelOtro?.let { e.otro?.trozo?.volverA(it.first, it.second) }
+        silueta = e.silueta; encuadre = e.encuadre; trazos = e.trazos; frases = e.frases; cual = e.cual
+        deDonde = e.deDonde; otro = e.otro; volumen = e.volumen; efectos = e.efectos; emojis = e.emojis
+        if (silueta && sinCorregir != null) tareas.launch { usarSilueta() }
+        prepararMuestra()
+        prepararOnda()
+    }
 
     /* ---------- imagen ---------- */
     /** La foto, o el primer cuadro del trozo: con ella se elige el encuadre. */
@@ -188,6 +224,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         tieneSonido = d.conSonido || sonido != null
         deDonde = if (tieneSonido) DeDonde.VIDEO else DeDonde.NADA
         paso = Paso.RECORTAR
+        historia = listOf(estado())
     }
 
     fun abrirImagen(uri: Uri, alTerminar: () -> Unit) = trabajar("Abriendo la foto") {
@@ -195,6 +232,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         foto = b; muestra = b; ancho = b.width; alto = b.height
         emojis = listOf("🙂")
         paso = Paso.ENCUADRAR
+        historia = listOf(estado())
         alTerminar()
     }
 
@@ -202,20 +240,16 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
 
     fun irA(p: Paso) {
         callar()
+        if (paso < Paso.CORREGIR) antes = paso
         paso = p
-        if (p == Paso.ENCUADRAR || p == Paso.TEXTO) prepararMuestra()
+        if (p != Paso.RECORTAR && p != Paso.GUARDAR) prepararMuestra()
         if (p == Paso.SONIDO) prepararOnda()
-        if (p == Paso.REVISAR) terminar()
+        if (p == Paso.GUARDAR) terminar()
     }
 
-    fun seguir() { pasos.getOrNull(pasos.indexOf(paso) + 1)?.let { irA(if (it == Paso.CORREGIR) Paso.SONIDO else it) } }
-
-    /** False si ya estaba en el primer paso. */
+    /** False si ya no hay a dónde volver: lo que queda es salir del editor. */
     fun volver(): Boolean {
-        if (espera != null) { cancelar(); return true }
-        val i = pasos.indexOf(paso)
-        if (i <= 0) return false
-        irA(if (paso == Paso.SONIDO) Paso.ENCUADRAR else pasos[i - 1])
+        when { espera != null -> cancelar(); paso == Paso.CORREGIR -> irA(Paso.ENCUADRAR); paso == Paso.GUARDAR -> irA(antes); else -> return false }
         return true
     }
 
@@ -223,7 +257,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
         vuelta++
         trabajo?.cancel()
         espera = null
-        if (paso == Paso.REVISAR && listo == null) paso = Paso.TEXTO
+        if (paso == Paso.GUARDAR && listo == null) irA(antes)
     }
 
     /** Hace algo largo, de a uno, mostrando cómo va. [que] corre en el hilo principal. */
@@ -252,7 +286,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
 
     private fun prepararMuestra() {
         val v = video ?: return
-        if (muestraDe == trozo.inicio) return
+        if (muestraDe == trozo.inicio) { if (silueta && recorte == null) trabajar("Quitando el fondo") { quitarFondo() }; return }
         trabajar("Buscando el cuadro") {
             val (w, h) = tamanoDeLectura(1f)
             var b: Bitmap? = null
@@ -307,7 +341,7 @@ class Creacion(private val context: Context, private val tareas: CoroutineScope,
     }
 
     fun trazar(t: Trazo) { trazos = trazos + t; tareas.launch { usarSilueta() } }
-    fun deshacer() { trazos = trazos.dropLast(1); tareas.launch { usarSilueta() } }
+    fun deshacerTrazo() { trazos = trazos.dropLast(1); tareas.launch { usarSilueta() } }
     fun centrarSilueta() { recorte?.let { r -> centrar(r, encuadre)?.let { encuadre = it } } }
 
     fun encuadrar(e: Encuadre) { encuadre = e.dentro(ancho, alto, silueta) }

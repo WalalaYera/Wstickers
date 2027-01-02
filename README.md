@@ -22,12 +22,12 @@ La llave de firma no está en el código: su ruta va en `WSTICKERS_LLAVE` y su c
 
 - `ProveedorStickers.kt`: la puerta por la que WhatsApp lee los paquetes.
 - `Paquetes.kt`: los paquetes incluidos. Al cambiar uno hay que subir su versión.
-- `MisStickers.kt`: el paquete de los elegidos; con menos de 3 se completa repitiendo el elegido.
+- `MisStickers.kt`: el paquete de los elegidos; uno solo va tal cual, y se completa con vacíos si WhatsApp lo rechaza.
 - `WhatsApp.kt`: qué WhatsApp hay, si lee sonidos y cómo pedirle que agregue un paquete.
 - `Creacion.kt`, `Componer.kt`, `Cuadros.kt`, `Fondo.kt`, `Sonoro.kt`, `Webp.kt`: del video o la foto al sticker.
 - `MisPaquetes.kt`: los paquetes de la persona y su archivo `.wstickers`.
 - `Enlaces.kt`, `Tiktok.kt`, `Instagram.kt`, `youtube/`: traer videos.
 - `Actualizador.kt`: busca la última versión en la rama `descargas`.
 - `herramientas/`: dibuja y arma el paquete con sonido. Los sonidos son los de Womitas.
-- `Paleta.kt`, `Piezas.kt` y las letras vienen de Womitas.
+- `Paleta.kt`, `Piezas.kt`, `PiezasDeCrear.kt`, `Iconos.kt`: el diseño «Limpio». La letra es Hanken Grotesk (OFL).
 - Las demás letras para el texto de los stickers vienen de Google Fonts; sus licencias están en `app/src/main/assets/licencias/`.

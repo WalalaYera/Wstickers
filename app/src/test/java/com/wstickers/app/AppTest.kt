@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -125,7 +126,7 @@ class AppTest {
         ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(2900, 0) }
         conWhatsApp("2.26.49.3")
         foto("inicio")
-        regla.onNodeWithText("Con sonido").performClick()
+        regla.onNodeWithText("Con sonido").performScrollTo().performClick()
         regla.onNodeWithText("Actualizar").assertDoesNotExist()
         foto("paquete-sonido")
         regla.onNodeWithText("Agregar los 4 a WhatsApp").performClick()
@@ -144,14 +145,14 @@ class AppTest {
     @Test fun `pone uno solo, despues varios, y los quita`() {
         ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(2900, 0) }
         conWhatsApp("2.26.49.3")
-        regla.onNodeWithText("Con sonido").performClick()
+        regla.onNodeWithText("Con sonido").performScrollTo().performClick()
         regla.onNodeWithContentDescription("Gong").performClick(); foto("sticker")
         regla.onNodeWithText("Agregar a WhatsApp").performClick()
         assertEquals(MisStickers.ID, pedido().getStringExtra("sticker_pack_id"))
         assertEquals(listOf("gong.webp"), enWhatsApp())
         val v1 = a.mios!!.version
         regla.onNodeWithContentDescription("Volver").performClick()
-        regla.onNodeWithText("El pato").performClick()
+        regla.onNodeWithText("El pato").performScrollTo().performClick()
         regla.onNodeWithText("Elegir stickers").performClick()
         regla.onNodeWithContentDescription("Saluda").performClick()
         regla.onNodeWithContentDescription("Cuac").performClick(); foto("elegir")
@@ -241,7 +242,7 @@ class AppTest {
         regla.onNodeWithText("Informe copiado").assertExists()
         regla.onNodeWithText("Cerrar").performClick()
         regla.onNodeWithContentDescription("Ajustes").performClick()
-        regla.onNodeWithText("Informe de WhatsApp").performClick(); foto("informe")
+        regla.onNodeWithText("Informe de WhatsApp").performScrollTo().performClick(); foto("informe")
     }
 
     /** Hace de WhatsApp cuando se le pregunta qué paquetes tiene. */
@@ -283,20 +284,27 @@ class AppTest {
 
     @Test fun `avisa si WhatsApp es muy antiguo para el sonido`() {
         conWhatsApp("2.26.40.7")
-        regla.onNodeWithText("Con sonido").performClick()
+        regla.onNodeWithText("Con sonido").performScrollTo().performClick()
         regla.onNodeWithText("Actualizar").assertExists()
         foto("antiguo")
     }
 
+    @Test fun `todo se lee en los dos temas y con los ocho colores`() {
+        for (o in listOf(false, true)) for (p in Paleta.entries) coloresDe(p, o).run {
+            for ((que, x) in mapOf("tinta" to contraste(tinta, fondo), "tinta en suave" to contraste(tinta, suave), "gris" to contraste(gris, fondo), "gris en suave" to contraste(gris, suave), "sobre el color" to contraste(sobreAcento, acento)))
+                assertTrue("$p oscuro=$o $que $x", x >= 4.5)
+        }
+    }
+
     @Test fun `ajustes y tema oscuro`() {
-        regla.runOnUiThread { a.cambiar(Ajustes(Tema.OSCURO, Paleta.OCEANO)) }
+        regla.runOnUiThread { a.cambiar(Ajustes(Tema.OSCURO, Paleta.CELESTE)) }
         regla.onNodeWithContentDescription("Ajustes").performClick(); foto("ajustes")
         regla.onNodeWithContentDescription("Volver").performClick()
-        regla.onNodeWithText("El pato y sus amigos").performClick(); foto("amigos-oscuro")
+        regla.onNodeWithText("El pato y sus amigos").performScrollTo().performClick(); foto("amigos-oscuro")
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi", fontScale = 1.3f)
-    fun pantallaChica() { conWhatsApp("2.26.40.7"); foto("chica"); regla.onNodeWithText("Con sonido").performClick(); foto("chica-paquete") }
+    fun pantallaChica() { conWhatsApp("2.26.40.7"); foto("chica"); regla.onNodeWithText("Con sonido").performScrollTo().performClick(); foto("chica-paquete") }
 
     @Test fun versiones() {
         assertTrue(compararVersiones("2.26.48.10", VERSION_CON_SONIDO) == 0)

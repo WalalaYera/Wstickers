@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,19 +61,19 @@ fun ColumnScope.PonerTexto(c: Creacion) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val lado = (if (escribiendo) min(maxWidth, maxHeight - 120.dp) else minOf(maxWidth, 340.dp, maxHeight * .5f)).coerceAtLeast(96.dp)
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.align(Alignment.CenterHorizontally).size(lado).hueco(col.pozo.c, col.borde.c, FormaTarjeta)) { VistaPrevia(c); Textos(c) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(lado).clip(FormaVista).background(col.suave.c)) { VistaPrevia(c); Textos(c) }
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Campo(f.texto, { c.frase = c.frase.copy(texto = it.take(Frase.MAXIMO)) }, "Texto del sticker", Modifier.weight(1f), "Escribe aquí", lineas = 3) { foco.clearFocus() }
-                if (f.texto.isNotBlank() || c.frases.size > 1) BotonIcono("Quitar este texto", c::quitarFrase) { Signo(45f) }
-                if (c.cabeOtraFrase) BotonIcono("Agregar otro texto", c::otraFrase) { Signo(0f) }
+                if (f.texto.isNotBlank() || c.frases.size > 1) BotonIcono("Quitar este texto", Ic.CERRAR, alTocar = c::quitarFrase)
+                if (c.cabeOtraFrase) BotonIcono("Agregar otro texto", Ic.MAS, alTocar = c::otraFrase)
             }
             when {
                 escribiendo -> {}
-                f.texto.isBlank() -> Texto("Es opcional: si no quieres texto, toca «Siguiente».", size = 16.sp, lineas = 2)
+                f.texto.isBlank() -> Ayuda("Lo que escribas va encima del sticker. Es opcional.")
                 else -> {
-                    Opciones(listOf("Letra", "Color", "Borde", "Tamaño"), pestana) { pestana = it }
+                    Pestanas(listOf("Letra", "Color", "Borde", "Tamaño"), pestana) { pestana = it }
                     key(pestana) {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 6.dp), Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f).aSangre().verticalScroll(rememberScrollState()).padding(horizontal = MARGEN_LATERAL).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
                             when (pestana) {
                                 0 -> Letras(f.letra) { c.frase = c.frase.copy(letra = it) }
                                 1 -> Colores(f.tinta) { c.frase = c.frase.copy(tinta = it) }
@@ -85,18 +86,6 @@ fun ColumnScope.PonerTexto(c: Creacion) {
             }
         }
     }
-    if (!escribiendo) Seguir { foco.clearFocus(); c.seguir() }
-}
-
-@Composable
-private fun Signo(giro: Float) {
-    val tinta = LocalColores.current.tinta.c
-    Canvas(Modifier.size(22.dp)) {
-        rotate(giro) {
-            drawLine(tinta, Offset(size.width / 2, 2f), Offset(size.width / 2, size.height - 2f), 3.dp.toPx())
-            drawLine(tinta, Offset(2f, size.height / 2), Offset(size.width - 2f, size.height / 2), 3.dp.toPx())
-        }
-    }
 }
 
 /** Los textos sobre la vista previa. Uno se toca para elegirlo, se arrastra con un dedo y con dos se agranda y se gira. */
@@ -104,7 +93,6 @@ private fun Signo(giro: Float) {
 private fun Textos(c: Creacion) {
     val context = LocalContext.current
     val foco = LocalFocusManager.current
-    val marca = LocalColores.current.uno.cara.c
     Canvas(
         Modifier.fillMaxSize().semantics { contentDescription = "Mover el texto" }.pointerInput(c) {
             awaitEachGesture {
@@ -144,8 +132,10 @@ private fun Textos(c: Creacion) {
             letreros.find { it.first === c.frase }?.let { (f, l) ->
                 val w = (l.ancho / 2 + l.margen + 6) * e; val h = (l.alto / 2 + l.margen + 6) * e
                 val centro = Offset(l.cx * e, l.cy * e)
+                val d = Offset(w, h)
+                // Dos tonos, para que se vea sobre cualquier imagen.
                 val guiones = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))
-                clipRect(-m, -m, LADO * e + m, LADO * e + m) { rotate(f.giro, centro) { drawRect(marca, centro - Offset(w, h), Size(2 * w, 2 * h), style = guiones) } }
+                clipRect(-m, -m, LADO * e + m, LADO * e + m) { rotate(f.giro, centro) { drawRect(Color.White, centro - d, Size(2 * w, 2 * h), style = Stroke(2.dp.toPx())); drawRect(Color(TINTA), centro - d, Size(2 * w, 2 * h), style = guiones) } }
             }
         }
     }
@@ -170,11 +160,11 @@ private fun <T> Cuadricula(cosas: List<T>, porFila: Int, cada: @Composable RowSc
 
 @Composable
 private fun Letras(elegida: Letra, elegir: (Letra) -> Unit) {
-    val c = LocalColores.current
     Cuadricula(Letra.entries, 3) { l ->
-        BotonGris({ elegir(l) }, Forma, Modifier.weight(1f).height(52.dp).semantics { selected = l == elegida }, l == elegida, rol = Role.RadioButton) {
-            Texto(l.nombre, if (l == elegida) c.dos.letra else c.tinta, if (l == Letra.ANCHA || l == Letra.LETRERO) 14.sp else 20.sp, fuente = remember(l) { FontFamily(Font(l.fuente)) })
-        }
+        Pastilla(
+            l.nombre, { elegir(l) }, Modifier.weight(1f).semantics { selected = l == elegida }, l == elegida, Role.RadioButton,
+            if (l == Letra.ANCHA || l == Letra.LETRERO) 13.sp else 19.sp, remember(l) { FontFamily(Font(l.fuente)) },
+        )
     }
 }
 
@@ -185,9 +175,10 @@ private fun Muestras(lista: List<ColorConNombre>, porFila: Int, elegida: Tinta?,
         val si = x.tinta == elegida
         Box(
             Modifier.weight(1f).height(44.dp).clip(Forma).background(Brush.verticalGradient(listOf(Color(x.tinta.a), Color(x.tinta.b))))
-                .border(if (si) 4.dp else 1.dp, if (si) c.uno.cara.c else c.borde.c, Forma)
+                .border(1.dp, c.linea.c, Forma)
                 .clickable(role = Role.RadioButton) { elegir(x.tinta) }.semantics { contentDescription = prefijo + x.nombre; selected = si },
-        )
+            Alignment.Center,
+        ) { if (si) Box(Modifier.size(26.dp).background(Color.White, CircleShape), Alignment.Center) { Icono(Ic.LISTO, TINTA, 18.dp, 3f) } }
     }
 }
 
@@ -217,19 +208,14 @@ private fun AGusto(color: Int, de: String, elegir: (Int) -> Unit) {
 
 @Composable
 private fun Bordes(c: Creacion) {
-    val col = LocalColores.current
     val f = c.frase
     Cuadricula(Borde.entries, 4) { b ->
-        BotonGris({ c.frase = c.frase.copy(borde = b) }, Forma, Modifier.weight(1f).height(48.dp).semantics { selected = b == f.borde }, b == f.borde, rol = Role.RadioButton) {
-            Texto(b.nombre, if (b == f.borde) col.dos.letra else col.tinta, 16.sp, fuerte = b == f.borde)
-        }
+        Pastilla(b.nombre, { c.frase = c.frase.copy(borde = b) }, Modifier.weight(1f).semantics { selected = b == f.borde }, b == f.borde, Role.RadioButton, 15.sp)
     }
     if (f.borde == Borde.SIN) return
     Deslizador("Grosor", (f.grosor * 100).roundToInt(), 20..250, 100, "${(f.grosor * 100).roundToInt()} %", listOf("Fino", "Grueso")) { c.frase = c.frase.copy(grosor = it / 100f) }
     Texto("Color del borde", fuerte = true)
-    BotonGris({ c.frase = c.frase.copy(colorBorde = null) }, Forma, Modifier.fillMaxWidth().height(46.dp).semantics { selected = f.colorBorde == null }, f.colorBorde == null, rol = Role.RadioButton) {
-        Texto("Color automático", if (f.colorBorde == null) col.dos.letra else col.tinta, 16.sp)
-    }
+    Pastilla("Color automático", { c.frase = c.frase.copy(colorBorde = null) }, Modifier.fillMaxWidth().semantics { selected = f.colorBorde == null }, f.colorBorde == null, Role.RadioButton)
     Muestras(COLORES_DE_TEXTO, 6, f.colorBorde?.let { Tinta(it) }, "Borde ") { c.frase = c.frase.copy(colorBorde = it.a) }
     AGusto(f.colorBorde ?: COLORES_DE_TEXTO[3].tinta.a, " del borde") { c.frase = c.frase.copy(colorBorde = it) }
 }
@@ -237,7 +223,7 @@ private fun Bordes(c: Creacion) {
 @Composable
 private fun Medidas(c: Creacion) {
     val f = c.frase
-    Texto("Arrastra el texto con un dedo. Con dos lo agrandas y lo giras.", size = 16.sp, lineas = 2, alto = 1.25f)
+    Ayuda("Arrastra el texto con un dedo. Con dos lo agrandas y lo giras.")
     val t = (f.talla * 100).roundToInt()
     Deslizador("Tamaño", t, 30..300, 100, "$t %", listOf("Chico", "Grande")) { c.frase = c.frase.copy(talla = it / 100f) }
     Deslizador("Giro", f.giro.roundToInt(), -180..180, 0, "${f.giro.roundToInt()}°", listOf("Izquierda", "Derecha")) { c.frase = c.frase.copy(giro = it.toFloat()) }

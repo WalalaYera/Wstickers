@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
     private val guardarCopia = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
         val p = porCopiar ?: return@registerForActivityResult
         if (u != null) enFondo({ (contentResolver.openOutputStream(u) ?: throw IOException("No se pudo guardar ahí")).use { mas.exportar(p, it) } }) {
-            aviso = Aviso("Copia guardada", "Para recuperarla, toca «Crear sticker» y «Abrir un paquete guardado».")
+            aviso = Aviso("Copia guardada", "Para recuperarla, baja en el inicio hasta «Abrir un paquete guardado».")
         }
     }
 

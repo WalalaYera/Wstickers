@@ -1,38 +1,34 @@
 package com.wstickers.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -45,11 +41,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-val LocalColores = staticCompositionLocalOf { coloresDe(Paleta.ORIGINAL, oscuro = false, negro = false) }
+/* Piezas del diseño «Limpio»: fondo liso, letras grandes, sin relieve ni sombras. */
 
-val Titular = FontFamily(Font(R.font.archivo_expanded, FontWeight.ExtraBold))
-val Normal = FontFamily(Font(R.font.barlow_600, FontWeight.SemiBold), Font(R.font.barlow_700, FontWeight.Bold))
-val Pantalla = FontFamily(Font(R.font.handjet, FontWeight.Medium))
+val LocalColores = staticCompositionLocalOf { coloresDe(Paleta.AMARILLO, oscuro = false) }
+
+val Normal = FontFamily(Font(R.font.hanken_500, FontWeight.Medium), Font(R.font.hanken_600, FontWeight.SemiBold), Font(R.font.hanken_700, FontWeight.Bold))
+
+val Forma = RoundedCornerShape(16.dp)
+val FormaVista = RoundedCornerShape(28.dp)
+val MARGEN_LATERAL = 20.dp
 
 val Int.c get() = Color(this)
 
@@ -63,147 +63,159 @@ fun Texto(
     fuente: FontFamily = Normal,
     lineas: Int = 1,
     align: TextAlign = TextAlign.Start,
-    alto: Float = 1.05f,
+    alto: Float = 1.25f,
+    peso: FontWeight = if (fuerte) FontWeight.Bold else FontWeight.Medium,
+    junto: Float = 0f,
 ) = BasicText(
-    texto,
-    modifier,
-    TextStyle(
-        color = color.c, fontSize = size, fontFamily = fuente, textAlign = align, lineHeight = size * alto,
-        fontWeight = if (fuerte) FontWeight.Bold else FontWeight.SemiBold,
-    ),
-    maxLines = lineas,
-    overflow = TextOverflow.Ellipsis,
+    texto, modifier,
+    TextStyle(color = color.c, fontSize = size, fontFamily = fuente, textAlign = align, lineHeight = size * alto, fontWeight = peso, letterSpacing = junto.em),
+    maxLines = lineas, overflow = TextOverflow.Ellipsis,
 )
 
+/** Explicaciones y datos menos importantes. */
 @Composable
-fun Titulo(texto: String, modifier: Modifier = Modifier) = BasicText(
-    texto,
-    modifier,
-    TextStyle(
-        color = LocalColores.current.tinta.c, fontSize = 30.sp, fontFamily = Titular,
-        fontWeight = FontWeight.ExtraBold, letterSpacing = (-.04).em,
-    ),
-    maxLines = 1,
-)
+fun Ayuda(texto: String, modifier: Modifier = Modifier, lineas: Int = 5) = Texto(texto, LocalColores.current.gris, 16.sp, modifier, lineas = lineas, alto = 1.35f)
 
-/** Resorte de las teclas: se hunden rápido y vuelven con un rebote corto. */
 @Composable
-fun hundido(abajo: Boolean) = animateFloatAsState(
-    if (abajo) 1f else 0f,
-    spring(dampingRatio = if (abajo) .7f else .42f, stiffness = if (abajo) 3000f else 700f),
-    label = "tecla",
-)
+fun TituloGrande(texto: String, modifier: Modifier = Modifier) =
+    Texto(texto, size = 40.sp, modifier = modifier.semantics { heading() }, fuerte = true, lineas = 4, alto = 1.02f, junto = -.035f)
 
-/** El relieve de una tecla: costado fijo abajo y cara que baja al hundirse. No recorta ni ocupa espacio extra. */
 @Composable
-fun Tecla(
-    color: ColorTecla,
-    brillo: Color,
-    forma: Shape,
-    alto: Dp,
-    hundido: () -> Float,
-    modifier: Modifier = Modifier,
-    sombra: Boolean = false,
-    contenido: @Composable BoxScope.() -> Unit,
-) {
-    Box(
-        modifier.drawWithCache {
-            val p = Path().apply { addOutline(forma.createOutline(size, layoutDirection, this@drawWithCache)) }
-            onDrawBehind {
-                if (sombra) for (i in 1..4) {
-                    val crece = i * 1.5f * density
-                    translate(top = alto.toPx() + 3.dp.toPx()) {
-                        scale((size.width + crece) / size.width, (size.height + crece) / size.height) {
-                            drawPath(p, Color.Black.copy(alpha = .07f))
-                        }
-                    }
-                }
-                translate(top = alto.toPx()) { drawPath(p, color.costado.c) }
-            }
-        },
+fun Titulo2(texto: String, modifier: Modifier = Modifier) =
+    Texto(texto, size = 26.sp, modifier = modifier.semantics { heading() }, fuerte = true, lineas = 3, alto = 1.1f, junto = -.02f)
+
+/** Se achica apenas mientras se toca. */
+fun Modifier.tocable(activo: Boolean = true, rol: Role = Role.Button, alTocar: () -> Unit) = composed {
+    val fuente = remember { MutableInteractionSource() }
+    val tocado by fuente.collectIsPressedAsState()
+    val e by animateFloatAsState(if (tocado) .96f else 1f, label = "tocado")
+    graphicsLayer { scaleX = e; scaleY = e }.clickable(fuente, null, activo, role = rol, onClick = alTocar)
+}
+
+/** Llega hasta los bordes de la pantalla, pasando por encima del margen. */
+fun Modifier.aSangre(margen: Dp = MARGEN_LATERAL) = layout { m, k ->
+    val x = margen.roundToPx()
+    val p = m.measure(k.copy(minWidth = k.maxWidth + 2 * x, maxWidth = k.maxWidth + 2 * x))
+    layout(k.maxWidth, p.height) { p.place(-x, 0) }
+}
+
+@Composable
+fun Linea(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(LocalColores.current.linea.c))
+
+/** La acción principal. En tinta, o [amarillo] cuando se trata de crear. */
+@Composable
+fun Boton(texto: String, alTocar: () -> Unit, modifier: Modifier = Modifier, amarillo: Boolean = false, icono: Ic? = null, alto: Dp = 60.dp) {
+    val c = LocalColores.current
+    val letra = if (amarillo) c.sobreAcento else c.fondo
+    Row(
+        modifier.heightIn(min = alto).tocable(alTocar = alTocar).clip(Forma).background(if (amarillo) c.acento.c else c.tinta.c).padding(horizontal = 14.dp, vertical = 8.dp),
+        Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
+        if (icono != null) Icono(icono, letra)
+        Texto(texto, letra, 18.sp, fuerte = true, lineas = 2, align = TextAlign.Center, alto = 1.15f)
+    }
+}
+
+/** Una acción secundaria. */
+@Composable
+fun BotonTexto(texto: String, modifier: Modifier = Modifier, icono: Ic? = null, activo: Boolean = true, alTocar: () -> Unit) {
+    val c = LocalColores.current
+    val letra = if (activo) c.tinta else c.gris.let { it and 0xFFFFFF or (0x90 shl 24) }
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 52.dp).tocable(activo, alTocar = alTocar).clip(Forma).background(c.suave.c).padding(horizontal = 14.dp, vertical = 8.dp),
+        Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        if (icono != null) Icono(icono, letra, 22.dp)
+        Texto(texto, letra, lineas = 2, align = TextAlign.Center, alto = 1.15f, peso = FontWeight.SemiBold)
+    }
+}
+
+/** Una opción entre varias, o un ajuste que se prende: la elegida lleva el borde en tinta. */
+@Composable
+fun Pastilla(
+    texto: String, alTocar: () -> Unit, modifier: Modifier = Modifier, elegida: Boolean = false, rol: Role = Role.Button,
+    size: TextUnit = 16.sp, fuente: FontFamily = Normal, nombre: String? = null,
+) {
+    val c = LocalColores.current
+    Box(
+        modifier.height(46.dp).tocable(rol = rol, alTocar = alTocar).border(2.dp, if (elegida) c.tinta.c else c.linea.c, CircleShape)
+            .then(if (nombre != null) Modifier.semantics { contentDescription = nombre } else Modifier).padding(horizontal = 7.dp),
+        Alignment.Center,
+    ) { Texto(texto, size = size, fuente = fuente, align = TextAlign.Center, peso = FontWeight.SemiBold) }
+}
+
+@Composable
+fun BotonIcono(nombre: String, icono: Ic, modifier: Modifier = Modifier, lado: Dp = 26.dp, grosor: Float = 2.1f, alTocar: () -> Unit) =
+    Box(modifier.size(44.dp).tocable(alTocar = alTocar).semantics { contentDescription = nombre }, Alignment.Center) { Icono(icono, lado = lado, grosor = grosor) }
+
+/** Volver y, debajo, el título grande. [chica] lo deja al lado, para las pantallas que necesitan el espacio. */
+@Composable
+fun Cabecera(titulo: String, volver: () -> Unit, chica: Boolean = false, derecha: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        BotonIcono("Volver", Ic.VOLVER, Modifier.offset(x = (-10).dp), alTocar = volver)
+        if (chica) Texto(titulo, size = 20.sp, modifier = Modifier.weight(1f).semantics { heading() }, fuerte = true, junto = -.01f) else Spacer(Modifier.weight(1f))
+        derecha()
+    }
+    if (!chica && titulo.isNotEmpty()) TituloGrande(titulo)
+}
+
+/** Un dato grande a la izquierda y su detalle a la derecha. */
+@Composable
+fun Dato(grande: String, detalle: String = "") = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+    Texto(grande, size = 34.sp, modifier = Modifier.alignByBaseline(), fuerte = true, alto = 1.05f, junto = -.03f)
+    Texto(detalle, LocalColores.current.gris, 16.sp, Modifier.weight(1f).alignByBaseline(), lineas = 2, align = TextAlign.End)
+}
+
+/** Un aviso que se queda en la pantalla. */
+@Composable
+fun Nota(texto: String, boton: String = "", alTocar: () -> Unit = {}) {
+    val c = LocalColores.current
+    Column(Modifier.fillMaxWidth().background(c.suave.c, Forma).padding(16.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
+        Texto(texto, size = 16.sp, lineas = 6, alto = 1.35f)
+        if (boton.isNotEmpty()) Pastilla(boton, alTocar, Modifier.fillMaxWidth(), elegida = true)
+    }
+}
+
+/** Una parte de una pantalla larga, separada de la anterior por una línea. */
+@Composable
+fun Seccion(titulo: String, contenido: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth()) {
+    Linea(Modifier.aSangre())
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp), Arrangement.spacedBy(12.dp)) {
+        if (titulo.isNotEmpty()) Texto(titulo, size = 20.sp, fuerte = true, lineas = 2, junto = -.01f)
+        contenido()
+    }
+}
+
+@Composable
+fun Interruptor(texto: String, si: Boolean, cambiar: (Boolean) -> Unit) {
+    val c = LocalColores.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(si, role = Role.Switch, onValueChange = cambiar), verticalAlignment = Alignment.CenterVertically) {
+        Texto(texto, modifier = Modifier.weight(1f).padding(end = 12.dp), lineas = 2)
         Box(
-            Modifier.matchParentSize().graphicsLayer {
-                translationY = hundido() * (alto - 1.dp).toPx()
-            }.drawWithCache {
-                val p = Path().apply { addOutline(forma.createOutline(size, layoutDirection, this@drawWithCache)) }
-                onDrawBehind {
-                    drawPath(p, brillo)
-                    clipPath(p) { translate(top = 1.5.dp.toPx()) { drawPath(p, color.cara.c) } }
-                }
-            },
-            content = contenido,
+            Modifier.size(54.dp, 32.dp).clip(CircleShape).background(if (si) c.acento.c else c.linea.c).padding(4.dp),
+            if (si) Alignment.CenterEnd else Alignment.CenterStart,
+        ) { Box(Modifier.size(24.dp).background(if (si) TINTA.c else c.gris.c, CircleShape)) }
+    }
+}
+
+/** Sube desde abajo, encima de la pantalla. */
+@Composable
+fun Hoja(cerrar: () -> Unit, contenido: @Composable ColumnScope.() -> Unit) {
+    val c = LocalColores.current
+    BackHandler(onBack = cerrar)
+    Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f)).clickable(remember { MutableInteractionSource() }, null, onClick = cerrar))
+        Column(
+            Modifier.statusBarsPadding().fillMaxWidth().background(c.fondo.c, RoundedCornerShape(28.dp, 28.dp))
+                .clickable(remember { MutableInteractionSource() }, null) {}
+                .navigationBarsPadding().verticalScroll(rememberScrollState()).padding(MARGEN_LATERAL, 24.dp, MARGEN_LATERAL, 16.dp),
+            Arrangement.spacedBy(12.dp), content = contenido,
         )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-/** Tecla gris de la carcasa (secciones, opciones, parar). Encendida, queda hundida y con el color dos. */
+/** Una pregunta o un formulario en el centro. */
 @Composable
-fun BotonGris(
-    alTocar: () -> Unit,
-    forma: Shape,
-    modifier: Modifier = Modifier,
-    encendido: Boolean = false,
-    alto: Dp = 4.dp,
-    rol: Role = Role.Button,
-    alMantener: (() -> Unit)? = null,
-    contenido: @Composable BoxScope.() -> Unit,
-) {
-    val c = LocalColores.current
-    val fuente = remember { MutableInteractionSource() }
-    val tocado by fuente.collectIsPressedAsState()
-    val h by hundido(tocado || encendido)
-    Tecla(
-        if (encendido) c.dos else ColorTecla(c.tecla, c.teclaCostado, c.tinta),
-        if (encendido) c.dos.cara.c else c.brillo.c,
-        forma, alto, { h },
-        modifier.combinedClickable(fuente, null, role = rol, onLongClick = alMantener, onClick = alTocar),
-    ) { Box(Modifier.fillMaxSize(), Alignment.Center, content = contenido) }
+fun Dialogo(cerrar: () -> Unit, contenido: @Composable ColumnScope.() -> Unit) = androidx.compose.ui.window.Dialog(cerrar) {
+    Column(Modifier.background(LocalColores.current.fondo.c, FormaVista).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp), content = contenido)
 }
-
-/** Tecla grande de color, para la acción principal. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun BotonColor(
-    texto: String, color: ColorTecla, alTocar: () -> Unit, modifier: Modifier = Modifier, icono: (@Composable (Int) -> Unit)? = null,
-) {
-    val fuente = remember { MutableInteractionSource() }
-    val tocado by fuente.collectIsPressedAsState()
-    val h by hundido(tocado)
-    Tecla(
-        color, aclarar(color.cara, .35f), RoundedCornerShape(10.dp), 6.dp, { h },
-        modifier.height(58.dp).combinedClickable(fuente, null, role = Role.Button, onClick = alTocar),
-    ) {
-        Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            icono?.invoke(color.letra)
-            if (texto.isNotEmpty()) Texto(texto, color.letra, 20.sp, fuerte = true)
-        }
-    }
-}
-
-/** Hueco hundido en la carcasa: pantalla, pozo de las teclas, interruptores. */
-fun Modifier.hueco(fondo: Color, borde: Color, forma: Shape, sombra: Float = .35f) = drawWithCache {
-    val p = Path().apply { addOutline(forma.createOutline(size, layoutDirection, this@drawWithCache)) }
-    val alto = 9.dp.toPx()
-    val degradado = Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = sombra), .4f to Color.Black.copy(alpha = sombra * .35f), 1f to Color.Transparent,
-        endY = alto,
-    )
-    val lado = 4.dp.toPx()
-    val izq = Brush.horizontalGradient(0f to Color.Black.copy(alpha = sombra * .4f), 1f to Color.Transparent, endX = lado)
-    val der = Brush.horizontalGradient(
-        0f to Color.Transparent, 1f to Color.Black.copy(alpha = sombra * .4f), startX = size.width - lado, endX = size.width,
-    )
-    onDrawBehind {
-        translate(top = 1.dp.toPx()) { drawPath(p, borde) }
-        clipPath(p) {
-            drawPath(p, fondo)
-            drawRect(degradado, size = Size(size.width, alto))
-            drawRect(izq)
-            drawRect(der)
-        }
-    }
-}
-
-fun aclarar(color: Int, cuanto: Float) = lerp(color.c, Color.White, cuanto)
